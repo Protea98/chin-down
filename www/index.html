@@ -20,6 +20,7 @@
 html,body{height:100%;background:var(--ink);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 button{font:inherit;color:inherit}
 #stage{position:fixed;inset:0;display:block}
+#gl,#fx{position:fixed;inset:0;display:none;pointer-events:none}#gl{z-index:1}#fx{z-index:2}#gl.on,#fx.on{display:block}
 .screen{position:fixed;inset:0;display:none;flex-direction:column;overflow-y:auto;padding:calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 22px);background:radial-gradient(ellipse at 50% 0%,#2a1717 0%,#0d0c12 55%,#08080b 100%);z-index:5}
 .screen.on{display:flex}
 .screen.clear{background:transparent;pointer-events:none}
@@ -163,6 +164,8 @@ button{font:inherit;color:inherit}
 </head>
 <body>
 <canvas id="stage"></canvas>
+<canvas id="gl"></canvas>
+<canvas id="fx"></canvas>
 
 <!-- HUD during a fight -->
 <div id="hud">
@@ -292,6 +295,7 @@ button{font:inherit;color:inherit}
   <div class="set"><label>Voice coach</label><div class="seg" data-set="voice"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
   <div class="set"><label>Sound effects</label><div class="seg" data-set="sound"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
   <div class="set"><label>Tracking model</label><div class="seg" data-set="model"><button data-v="0">Fast</button><button data-v="1">Accurate</button></div><p class="note" style="margin-top:8px">Use Accurate on newer phones. Fast is better on older ones.</p></div>
+  <div class="set"><label>Fighter graphics</label><div class="seg" data-set="fig"><button data-v="3d">3D</button><button data-v="2d">2D (older phones)</button></div></div>
   <div class="set"><label>Camera preview in fights</label><div class="seg" data-set="pip"><button data-v="on">Show</button><button data-v="off">Hide</button></div></div>
   <button class="btn" id="resetProg">Reset progress</button>
   <p class="note center" style="margin-top:8px">All tracking happens on this phone. Nothing is recorded or uploaded.</p>

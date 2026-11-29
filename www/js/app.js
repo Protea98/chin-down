@@ -13,7 +13,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 /* ---------------- storage ---------------- */
 const KEY = 'slipreflex.v2';
-const DEF_STATE = () => ({ settings: { stance: 'orthodox', roundLen: '180', voice: 'on', sound: 'on', model: '0', pip: 'on' },
+const DEF_STATE = () => ({ settings: { stance: 'orthodox', roundLen: '180', voice: 'on', sound: 'on', model: '0', pip: 'on', fig: '3d' },
   def: { unlocked: 1, stars: {}, best: {}, fighter: {} }, cmb: { unlocked: 1, stars: {}, best: {}, fighter: {} } });
 function load() {
   let s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
@@ -273,7 +273,7 @@ function openPrefight() {
     return '<button class="fc' + (lock ? ' lock' : '') + (f === FIGHTER ? ' sel' : '') + '" data-f="' + f.id + '"><canvas width="400" height="220"></canvas><b>' + esc(f.name) + (f.southpaw ? ' · L' : '') + '</b><span>' + (lock ? 'Unlocks at level ' + f.unlock : esc(f.style)) + '</span>' +
       '<div class="bars">' + bar('Speed', (f.speed - 0.8) / 0.45) + bar('Volume', (f.volume - 0.7) / 0.75) + bar('Power', (f.power - 0.8) / 0.7) + bar('Tricks', f.feint / 1.6) + '</div></button>';
   }).join('');
-  document.querySelectorAll('#pfFighters canvas').forEach((c, i) => drawFighterCard(c, D.FIGHTERS[i]));
+  document.querySelectorAll('#pfFighters canvas').forEach((c, i) => { drawFighterCard(c, D.FIGHTERS[i]); if (use3d()) { const x = c.getContext('2d'); ringBg(x, c.width, c.height, { x: 0, y: 0 }); try { F3D.snapshot(c, D.FIGHTERS[i].look, D.FIGHTERS[i].southpaw); } catch (e) { drawFighterCard(c, D.FIGHTERS[i]); } } });
   const sel = $('pfFighters').querySelector('.sel'); if (sel) sel.scrollIntoView({ inline: 'center', block: 'nearest' });
   renderSpec(); show('prefight');
 }
@@ -758,11 +758,16 @@ $('resNext').onclick = () => { if (lastTut) { TUT = lastTut + 1; startTut(); ret
 function startTut() { SEC = 'def'; LEVEL = 1; FIGHTER = D.fighterById('tower'); if (lastInput === 'cam') openCalib(); else startFight(TouchInput, true); }
 
 /* ---------------- drawing ---------------- */
-const cv = $('stage'), ctx = cv.getContext('2d');
+const cv = $('stage'), ctx = cv.getContext('2d'), ctxMain = ctx;
 let W, H, SC, TY = 0.47, FY = 0.4;
 function fitCalCanvas() { const c = $('calCanvas'); if (!c) return; const land = innerWidth > innerHeight; const w = land ? 640 : 480, h = land ? 480 : 640; if (c.width !== w) { c.width = w; c.height = h; } }
 function resize() { const d = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(d, 0, 0, d, 0, 0); SC = W > H ? Math.min(H * 0.95, W * 0.55) : Math.min(W * 1.05, H * 0.6); TY = W > H ? 0.46 : 0.42; FY = W > H ? 0.37 : 0.31; fitCalCanvas(); }
-addEventListener('resize', resize); resize();
+const fxc = $('fx'), fctx = fxc.getContext('2d');
+let F3D = null;
+function resizeFx() { const d = Math.min(window.devicePixelRatio || 1, 2); fxc.width = W * d; fxc.height = H * d; fxc.style.width = W + 'px'; fxc.style.height = H + 'px'; fctx.setTransform(d, 0, 0, d, 0, 0); if (F3D) F3D.resize(W, H); }
+addEventListener('resize', () => { resize(); resizeFx(); }); resize(); resizeFx();
+import(new URL('js/fighter3d.js', document.baseURI).href).then(m => { try { F3D = m.createFighter3D($('gl')); F3D.resize(W, H); } catch (e) { console.error(e); F3D = null; } }).catch(e => console.error(e));
+const use3d = () => !!F3D && ST.settings.fig !== '2d';
 
 const { ringBg, glove, drawFighter, shade } = window.ART;
 
@@ -901,8 +906,14 @@ function renderFight(t) {
   const ph = t / 170;
   gl.lead.y += Math.sin(ph) * s * 0.012; gl.rear.y += Math.sin(ph + 1.7) * s * 0.01;
   gl.lead.x += Math.sin(t / 410) * s * 0.012 * side;
-  drawFighter(ctx, { cx: cx + (Math.random() - 0.5) * shake, cy: cy - snap * SC * 0.03, s, look, southpaw: f.southpaw, crouch, tell, gloves: gl, front,
-    twist: clamp(tw, -1, 1), lean: clamp(ln, -1.2, 1.2), hx: clamp(bhx, -0.08, 0.08), hy: bhy, breath: Math.sin(t / 900) });
+  const FS = { cx: cx + (Math.random() - 0.5) * shake, cy: cy - snap * SC * 0.03, s, look, southpaw: f.southpaw, crouch, tell, gloves: gl, front,
+    twist: clamp(tw, -1, 1), lean: clamp(ln, -1.2, 1.2), hx: clamp(bhx, -0.08, 0.08), hy: bhy, breath: Math.sin(t / 900) };
+  const three = use3d();
+  if (three) { try { F3D.render(FS); } catch (e) { console.error(e); F3D = null; } } else drawFighter(ctx, FS);
+  $('gl').classList.toggle('on', three); $('fx').classList.toggle('on', three);
+  if (three) fctx.clearRect(0, 0, W, H);
+  {
+  const ctx = three ? fctx : ctxMain;
   if (snap > 0) { ctx.fillStyle = 'rgba(255,220,120,' + snap * 0.5 + ')'; ctx.beginPath(); ctx.arc(cx, cy - SC * 0.02, SC * 0.12 * (1.5 - snap), 0, 7); ctx.fill(); }
   // hit flash + low health vignette
   if (F.hitT && t - F.hitT < 520) {
@@ -921,6 +932,7 @@ function renderFight(t) {
     ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '800 10px system-ui'; ctx.textAlign = 'center'; ctx.fillText('YOUR HEAD', hx, hy + SC * 0.07 + 14);
   }
   if (F.touch) { ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('◀ SLIP', W / 6, H - 30); ctx.fillText('SLIP ▶', W * 5 / 6, H - 30); ctx.fillText('▼ BOB', W / 2, H - 30); ctx.fillText('▲ BLOCK', W / 2, H * 0.2); }
+  }
   ctx.restore();
 }
 function headGuide(move, a) {
@@ -964,6 +976,7 @@ function render(t) {
     renderFight(t);
     if (F.input.kind === 'cam' && ST.settings.pip === 'on') { const p = $('pip'); drawCam(p.getContext('2d'), p.width, p.height, { dim: 0.7 }); }
   } else if (!F || F.phase !== 'rest') { ringBg(ctx, W, H, { x: 0, y: 0 }); }
+  if (!(F && (F.phase === 'fight' || F.phase === 'count'))) { $('gl').classList.remove('on'); $('fx').classList.remove('on'); }
 }
 function frame() { const t = now(); try { updateFight(t); updateRest(t); render(t); } catch (e) { console.error(e); } requestAnimationFrame(frame); }
 requestAnimationFrame(frame);

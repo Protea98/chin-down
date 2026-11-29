@@ -231,6 +231,10 @@
     const { cx, s, look } = st; const cy = st.cy + (st.crouch || 0);
     const skin = look.skin, side = st.southpaw ? -1 : 1;
     const neckY = cy + s * 0.09, shY = cy + s * 0.17, shW = s * 0.25 * (look.h > 1 ? 1.06 : 1), waistY = cy + s * 0.64, waistW = s * 0.15;
+    // body mechanics: twist (+ = lead shoulder driving forward), lean (+ = upper body to viewer's right), breathing
+    const tw = clamp(st.twist || 0, -1, 1), ln = clamp(st.lean || 0, -1.2, 1.2), br = st.breath || 0;
+    const sxs = (1 - 0.14 * Math.abs(tw)) * (1 + br * 0.012), kSh = -ln * 0.16;
+    const T = (x, y) => ({ x: cx + (x - cx) * sxs + (y - waistY) * kSh, y });
     // floor shadow
     c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(cx, cy + s * 1.45, s * 0.42, s * 0.06, 0, 0, 7); c.fill();
     // trunks
@@ -241,6 +245,7 @@
     // waistband
     const wb = c.createLinearGradient(0, waistY - s * 0.02, 0, waistY + s * 0.07); wb.addColorStop(0, shade(look.trim, 1.2)); wb.addColorStop(1, shade(look.trim, 0.65));
     c.fillStyle = wb; c.beginPath(); c.moveTo(cx - waistW * 1.15, waistY - s * 0.015); c.quadraticCurveTo(cx, waistY + s * 0.01, cx + waistW * 1.15, waistY - s * 0.015); c.lineTo(cx + waistW * 1.15, waistY + s * 0.065); c.quadraticCurveTo(cx, waistY + s * 0.09, cx - waistW * 1.15, waistY + s * 0.065); c.closePath(); c.fill();
+    c.save(); c.translate(cx, waistY); c.transform(sxs, 0, kSh, 1, 0, 0); c.translate(-cx, -waistY);
     // torso (V-shape with lats)
     const bg = c.createLinearGradient(cx - shW * 1.1, 0, cx + shW * 1.1, 0);
     bg.addColorStop(0, shade(skin, 0.42)); bg.addColorStop(0.22, shade(skin, 1.12)); bg.addColorStop(0.45, shade(skin, 1.22)); bg.addColorStop(0.75, shade(skin, 0.82)); bg.addColorStop(1, shade(skin, 0.36));
@@ -304,9 +309,14 @@
     const ng = c.createLinearGradient(cx - s * 0.06, 0, cx + s * 0.06, 0); ng.addColorStop(0, shade(skin, 0.6)); ng.addColorStop(0.5, shade(skin, 0.95)); ng.addColorStop(1, shade(skin, 0.55));
     c.fillStyle = ng; c.beginPath(); c.moveTo(cx - s * 0.052, cy + s * 0.04); c.lineTo(cx + s * 0.052, cy + s * 0.04); c.lineTo(cx + s * 0.065, neckY + s * 0.03); c.quadraticCurveTo(cx + shW * 0.6, shY - s * 0.02, cx + shW * 0.85, shY); c.lineTo(cx - shW * 0.85, shY); c.quadraticCurveTo(cx - shW * 0.6, shY - s * 0.02, cx - s * 0.065, neckY + s * 0.03); c.closePath(); c.fill();
     // head
-    drawHead(c, cx + (st.lean || 0) * s * 0.02, cy, s, look, st.tell);
+    drawHead(c, cx + (st.hx || 0) * s, cy + (st.hy || 0) * s, s, look, st.tell);
+    c.restore();
     // arms: shoulder → elbow → glove
-    const shoulder = { lead: { x: cx + side * shW * 0.92, y: shY + s * 0.04 }, rear: { x: cx - side * shW * 0.92, y: shY + s * 0.04 } };
+    const fl = Math.max(0, tw), fr = Math.max(0, -tw);   // which shoulder is driving forward
+    const shoulder = {
+      lead: T(cx + side * shW * 0.92 * (1 - 0.28 * fl + 0.1 * fr), shY + s * (0.04 + 0.035 * fl - 0.01 * fr)),
+      rear: T(cx - side * shW * 0.92 * (1 - 0.28 * fr + 0.1 * fl), shY + s * (0.04 + 0.035 * fr - 0.01 * fl))
+    };
     const UA = s * 0.17, FA = s * 0.12;
     const drawArm = k => {
       const g = st.gloves[k], sh = shoulder[k], hs = sh.x > cx ? 1 : -1;

@@ -232,6 +232,14 @@
     return 'NONE';
   }
 
-  const api = { Tracker, PUNCH, punchNumber, angle3, classifyHead, MOVE_RANK };
+  /* helpers shared with the setup screen */
+  function yawOf(wl) { if (!wl) return null; const dxw = Math.abs(wl[LS].x - wl[RS].x), dzw = Math.abs((wl[LS].z || 0) - (wl[RS].z || 0)); return Math.atan2(dzw, dxw) * 180 / Math.PI; }
+  function bounceCycles(h) {
+    let cycles = 0, dir = 0, ref = h[0];
+    for (const v of h) { if (dir >= 0 && v < ref - 0.025) { if (dir > 0) cycles++; dir = -1; ref = v; } else if (dir <= 0 && v > ref + 0.025) { dir = 1; ref = v; } else if ((dir > 0 && v > ref) || (dir < 0 && v < ref)) ref = v; }
+    return cycles;
+  }
+  function shoulderLine(lm) { const sw = Math.max(d2(lm[LS], lm[RS]), 1e-4); return ((lm[LS].y + lm[RS].y) / 2) / sw; }
+  const api = { yawOf, bounceCycles, shoulderLine, Tracker, PUNCH, punchNumber, angle3, classifyHead, MOVE_RANK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Motion = api;
 })(typeof window !== 'undefined' ? window : globalThis);

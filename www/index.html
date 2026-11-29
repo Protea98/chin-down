@@ -218,9 +218,24 @@ button{font:inherit;color:inherit}
   <div class="cstat" id="calStat">Starting camera…</div>
   <div class="csub" id="calSub"></div>
   <div class="ptest" id="calTest"></div>
+  <div class="guardchips on" style="position:static;flex-direction:row;justify-content:center;margin:8px 0"><b id="gS2">SIDE-ON</b><b id="gB2">BOUNCING</b></div>
   <button class="btn main hidden" id="calGo">Fight</button>
+  <button class="btn" id="calHelp">Setup guide</button>
   </div>
 </div></section>
+
+<div id="setupGuide" class="hidden" style="position:fixed;inset:0;z-index:40;background:rgba(8,8,12,.96);overflow-y:auto;padding:calc(env(safe-area-inset-top) + 18px) 20px 24px">
+  <div class="wrap">
+    <h2 style="font-size:24px;font-style:italic;font-weight:900;margin-bottom:12px">Before every fight</h2>
+    <div class="lesson"><b>1. Phone on its side</b><p>Landscape, at chest height — on a shelf, a chair or against a wall on the floor, tilted up.</p></div>
+    <div class="lesson"><b>2. Step back about 2 m</b><p>Your head, both hands, both elbows and your waist must be inside the frame. Light in front of you, not behind.</p></div>
+    <div class="lesson"><b>3. Guard up, hands at the chin</b><p>Rear fist on the cheek, lead fist a little forward at eye level, elbows in.</p></div>
+    <div class="lesson"><b>4. Don't stand square</b><p>Turn side-on: lead foot and lead shoulder toward the phone, chin tucked behind the shoulder. The SIDE-ON light goes green.</p></div>
+    <div class="lesson"><b>5. Start bouncing — and never stop</b><p>Small, light bounces on the balls of your feet. The BOUNCING light goes green, then the app locks in your stance while you keep bouncing.</p></div>
+    <button class="btn main" id="sgClose">Got it</button>
+    <button class="btn" id="sgTut">Go to the tutorial lessons</button>
+  </div>
+</div>
 
 <!-- REST -->
 <section class="screen" id="rest"><div class="wrap">

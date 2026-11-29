@@ -138,11 +138,39 @@ function drawCam(ctx, w, h, opts) {
   ctx.save(); ctx.translate(w, 0); ctx.scale(-1, 1); ctx.globalAlpha = o.dim || 0.85; ctx.drawImage(v, ox, oy, dw, dh); ctx.restore(); ctx.globalAlpha = 1;
   const lm = Cam.lm; if (!lm) return;
   const P = i => ({ x: w - (ox + lm[i].x * dw), y: oy + lm[i].y * dh, v: lm[i].visibility });
-  ctx.lineWidth = Math.max(2, w / 120); ctx.lineCap = 'round';
-  for (const [a, b] of BONES) { const A = P(a), B = P(b); if (A.v < 0.4 || B.v < 0.4) continue; ctx.strokeStyle = 'rgba(245,197,66,.9)'; ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke(); }
+  const ok = (...ids) => ids.every(i => lm[i].visibility > 0.4);
+  const sw = Math.hypot(P(11).x - P(12).x, P(11).y - P(12).y);
+  const col = o.col || 'rgba(245,197,66,';
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // torso as a filled shape
+  if (ok(11, 12)) {
+    const ls = P(11), rs = P(12), lh = ok(23) ? P(23) : { x: ls.x, y: ls.y + sw * 1.4 }, rh = ok(24) ? P(24) : { x: rs.x, y: rs.y + sw * 1.4 };
+    ctx.fillStyle = col + '.16)'; ctx.strokeStyle = col + '.75)'; ctx.lineWidth = Math.max(2, w / 200);
+    ctx.beginPath(); ctx.moveTo(ls.x, ls.y); ctx.lineTo(rs.x, rs.y); ctx.lineTo(rh.x, rh.y); ctx.lineTo(lh.x, lh.y); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  // limbs as thick capsules
+  for (const [a, b, wd] of [[11, 13, 0.3], [13, 15, 0.24], [12, 14, 0.3], [14, 16, 0.24]]) {
+    if (!ok(a, b)) continue; const A = P(a), B = P(b);
+    ctx.strokeStyle = col + '.22)'; ctx.lineWidth = Math.max(8, sw * wd); ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+    ctx.strokeStyle = col + '.85)'; ctx.lineWidth = Math.max(2, w / 220); ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+  }
+  // neck + head outline
+  if (ok(0, 11, 12)) {
+    const n = P(0), mid = { x: (P(11).x + P(12).x) / 2, y: (P(11).y + P(12).y) / 2 };
+    ctx.strokeStyle = col + '.22)'; ctx.lineWidth = Math.max(6, sw * 0.18); ctx.beginPath(); ctx.moveTo(mid.x, mid.y); ctx.lineTo(n.x, n.y + sw * 0.25); ctx.stroke();
+    ctx.fillStyle = col + '.12)'; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(n.x, n.y, sw * 0.3, sw * 0.38, 0, 0, 7); ctx.fill(); ctx.stroke();
+  }
+  // joints + gloves (green at the chin, red when dropped)
+  for (const i of [11, 12, 13, 14]) { if (!ok(i)) continue; const p = P(i); ctx.fillStyle = col + '1)'; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, sw * 0.05), 0, 7); ctx.fill(); }
   const g = tracker.calib ? tracker.guardNow() : null;
-  for (const [i, side] of [[15, 'L'], [16, 'R']]) { const p = P(i); if (p.v < 0.4) continue; ctx.fillStyle = g ? (g[side] ? '#2bd67b' : '#ff3b3b') : '#fff'; ctx.beginPath(); ctx.arc(p.x, p.y, w / 28, 0, 7); ctx.fill(); }
-  const n = P(0); if (n.v > 0.4) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.x, n.y, w / 16, 0, 7); ctx.stroke(); }
+  for (const [i, side] of [[15, 'L'], [16, 'R']]) {
+    const p = P(i); if (p.v < 0.4) continue;
+    const c2 = g ? (g[side] ? '43,214,123' : '255,59,59') : '255,255,255';
+    const gr = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, Math.max(10, sw * 0.22)); gr.addColorStop(0, 'rgba(' + c2 + ',.9)'); gr.addColorStop(0.6, 'rgba(' + c2 + ',.45)'); gr.addColorStop(1, 'rgba(' + c2 + ',0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(10, sw * 0.22), 0, 7); ctx.fill();
+  }
+  ctx.restore();
 }
 
 /* ---------------- input sources ---------------- */
@@ -290,6 +318,14 @@ async function openCalib() {
 }
 $('calBack').onclick = () => { calib = null; camStop(); wantLandscape(false); show(TUT ? 'tutorial' : 'prefight'); };
 $('calGo').onclick = () => { if (calib) calib.go = now(); };
+$('calHelp').onclick = () => { $('setupGuide').classList.remove('hidden'); speak('Stand the phone on its side at chest height. Step back about two metres. Turn side on, guard up, and start bouncing.'); };
+$('sgClose').onclick = () => $('setupGuide').classList.add('hidden');
+$('sgTut').onclick = () => { $('setupGuide').classList.add('hidden'); calib = null; camStop(); wantLandscape(false); show('tutorial'); };
+const STEP_SAY = { view: 'Step into view.', body: 'Step back until I can see your hands and waist.', guard: 'Hands up to your chin.', square: 'Don\'t stand square. Turn side on.', bounce: 'Start bouncing. Stay on your toes.', hold: 'Keep bouncing. Hold your guard.' };
+function setStep(id, a, b) {
+  $('calStat').textContent = a; $('calSub').textContent = b;
+  if (calib && calib.step !== id) { calib.step = id; if (STEP_SAY[id] && now() - (calib.saidT || 0) > 1500) { calib.saidT = now(); speak(STEP_SAY[id]); } }
+}
 function updateCalib(t) {
   if (!calib) return;
   const c = $('calCanvas'), ctx = c.getContext('2d');
@@ -299,19 +335,26 @@ function updateCalib(t) {
   if (calib.state === 'load' && Cam.ready) calib.state = 'pos';
   if (calib.state === 'pos' && needTilt()) { $('calStat').textContent = 'Turn your phone sideways'; $('calSub').textContent = ''; tracker.calibBuf = []; return; }
   if (calib.state === 'pos') {
-    if (!Cam.lm) { $('calStat').textContent = 'Step into view'; $('calSub').textContent = 'Phone at chest height, about 2 m away'; return; }
+    if (!Cam.lm) { setStep('view', 'Step into view', 'Phone on its side at chest height, about 2 m away'); return; }
     if (Cam.lm === calib.lastLm) return; calib.lastLm = Cam.lm;
+    // stance history: shoulder line for bounce, shoulder turn for square
+    const hist = calib.hist || (calib.hist = []);
+    hist.push({ t, y: M.shoulderLine(Cam.lm), yaw: M.yawOf(Cam.wl) }); while (hist.length && t - hist[0].t > 2500) hist.shift();
+    const yaws = hist.filter(x => x.yaw != null).map(x => x.yaw).sort((a, b) => a - b), yaw = yaws.length ? yaws[yaws.length >> 1] : 30;
+    const bounces = hist.length > 12 ? M.bounceCycles(hist.map(x => x.y)) : 0;
+    $('gS2').className = yaw < 16 ? 'bad' : 'ok'; $('gB2').className = bounces >= 2 ? 'ok' : 'bad';
     const r = tracker.calibrateAdd(Cam.lm, Cam.wl);
-    if (!r.ok) {
-      $('calStat').textContent = r.reason === 'body' ? 'Step back' : r.reason === 'guard' ? 'Hands up to your chin' : 'Hold still';
-      $('calSub').textContent = r.reason === 'body' ? 'Head, both hands, elbows and waist must be in the frame' : r.reason === 'guard' ? 'Get in your stance, guard up' : 'Stay in your guard for a moment';
-    } else {
-      $('calStat').textContent = 'Hold your guard…'; $('calSub').textContent = '';
-      ctx.strokeStyle = '#f5c542'; ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(c.width / 2, c.height / 2, 60, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * r.progress); ctx.stroke();
-      if (r.progress >= 1 && tracker.calibrateFinish()) {
-        calib.state = 'ready'; calib.readyT = t; Cam.feed = true; sfx.good(); speak('Calibrated. Fight starts in ten seconds.');
-        $('calGo').classList.remove('hidden');
-      }
+    if (!r.ok && r.reason === 'body') { setStep('body', 'Step back', 'Head, both hands, elbows and waist must be in the frame'); return; }
+    if (!r.ok && r.reason === 'guard') { setStep('guard', 'Hands up to your chin', 'Get in your stance, guard up'); return; }
+    if (yaw < 16 && !calib.skipSq) { if (!calib.sqT) calib.sqT = t; if (t - calib.sqT > 9000) { calib.skipSq = true; } tracker.calibBuf = []; setStep('square', 'Don\'t stand square', 'Turn side-on — lead shoulder toward the phone'); return; }
+    if (yaw >= 16) calib.sqT = 0;
+    if (bounces < 2) { tracker.calibBuf = []; setStep('bounce', 'Start bouncing', 'Light bounces on the balls of your feet — keep it going'); return; }
+    if (!r.ok) { setStep('still', 'Stay in your stance', 'Keep bouncing, guard up'); return; }
+    setStep('hold', 'Keep bouncing…', 'Guard up, side-on. Locking in your stance');
+    ctx.strokeStyle = '#f5c542'; ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(c.width / 2, c.height / 2, 60, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * r.progress); ctx.stroke();
+    if (r.progress >= 1 && tracker.calibrateFinish()) {
+      calib.state = 'ready'; calib.readyT = t; Cam.feed = true; sfx.good(); speak('Good. Keep bouncing. Fight starts in ten seconds.');
+      $('calGo').classList.remove('hidden');
     }
   }
   if (calib.state === 'ready') {
@@ -730,20 +773,20 @@ function punchGlove(type, rest, tgt, e, s, side, maxR) {
 }
 /* Footwork: every style moves differently — circling, stepping in to punch, stepping out after. */
 const FOOT = {
-  tower: { range: 0.35, step: [700, 1400], inOut: 0.06, bounce: 0.8, dip: 0 },
-  slugger: { range: 0.25, step: [900, 1700], inOut: 0.05, bounce: 0.7, dip: 0 },
-  dancer: { range: 0.9, step: [350, 800], inOut: 0.1, bounce: 1.5, dip: 0 },
-  swarm: { range: 0.5, step: [400, 900], inOut: 0.14, bounce: 1.3, dip: 0.3 },
-  hookartist: { range: 0.55, step: [500, 1000], inOut: 0.09, bounce: 1.1, dip: 0.2 },
-  peekaboo: { range: 0.6, step: [350, 750], inOut: 0.12, bounce: 1.2, dip: 0.9 },
-  shell: { range: 0.4, step: [600, 1200], inOut: 0.07, bounce: 0.9, dip: 0.2, lean: 1 },
-  surgeon: { range: 0.85, step: [350, 800], inOut: 0.1, bounce: 1.3, dip: 0.3 },
-  d: { range: 0.5, step: [500, 1000], inOut: 0.08, bounce: 1, dip: 0 }
+  tower: { range: 0.45, step: [700, 1400], inOut: 0.06, bounce: 0.8, dip: 0 },
+  slugger: { range: 0.33, step: [900, 1700], inOut: 0.05, bounce: 0.7, dip: 0 },
+  dancer: { range: 1.00, step: [350, 800], inOut: 0.1, bounce: 1.5, dip: 0 },
+  swarm: { range: 0.65, step: [400, 900], inOut: 0.14, bounce: 1.3, dip: 0.3 },
+  hookartist: { range: 0.72, step: [500, 1000], inOut: 0.09, bounce: 1.1, dip: 0.2 },
+  peekaboo: { range: 0.78, step: [350, 750], inOut: 0.12, bounce: 1.2, dip: 0.9 },
+  shell: { range: 0.52, step: [600, 1200], inOut: 0.07, bounce: 0.9, dip: 0.2, lean: 1 },
+  surgeon: { range: 1.00, step: [350, 800], inOut: 0.1, bounce: 1.3, dip: 0.3 },
+  d: { range: 0.65, step: [500, 1000], inOut: 0.08, bounce: 1, dip: 0 }
 };
 function footwork(t) {
   const st = FOOT[F.f.id] || FOOT.d;
   let m = F.mv;
-  if (!m) m = F.mv = { x: 0, z: 1, tx: 0, tz: 1, next: 0, lt: t, dip: 0, tdip: 0, lean: 0 };
+  if (!m) m = F.mv = { x: 0, z: 1, tx: 0, tz: 1, next: 0, lt: t, dip: 0, tdip: 0, lean: 0, hsx: 0, ths: 0 };
   const dt = Math.min(50, t - m.lt); m.lt = t;
   const A = F.sec === 'def' ? F.attack : (F.c && F.c.phase === 'counter' ? { start: F.c.p.launch - 150, punches: [F.c.p] } : null);
   if (A && t >= A.start - 120) {                       // step in to throw, centred on you
@@ -756,10 +799,12 @@ function footwork(t) {
     m.tx = clamp(m.x + (Math.random() - 0.5) * st.range * 1.4, -st.range, st.range);
     m.tz = 1 + (Math.random() - 0.5) * st.inOut * 1.6;
     m.tdip = Math.random() < st.dip ? (Math.random() < 0.5 ? 1 : 0.5) : 0;
+    m.ths = Math.random() < 0.35 + st.dip * 0.5 ? (Math.random() < 0.5 ? -1 : 1) : 0;
   }
   const k = 1 - Math.exp(-dt / 90);                   // quick, light steps
   m.x += (m.tx - m.x) * k; m.z += (m.tz - m.z) * k;
   m.dip += (m.tdip - m.dip) * (1 - Math.exp(-dt / 120)); if (Math.abs(m.dip - m.tdip) < 0.05) m.tdip = 0;
+  m.hsx += (m.ths - m.hsx) * (1 - Math.exp(-dt / 110)); if (Math.abs(m.hsx - m.ths) < 0.05) m.ths = 0;
   m.lean = st.lean ? Math.sin(t / 600) * 0.6 : 0;
   return m;
 }
@@ -767,13 +812,16 @@ function renderFight(t) {
   const f = F.f, look = f.look;
   ctx.save();
   if (F.hitT && t - F.hitT < 300) { const k = (1 - (t - F.hitT) / 300) * SC * 0.05; ctx.translate((Math.random() - 0.5) * k, (Math.random() - 0.5) * k); }
-  const head = F.input.head(); const K = SC * 0.85;
-  const off = { x: -head.x * K, y: -head.y * K * 0.45 };
-  ringBg(ctx, W, H, off, t);
+  // your head, smoothed so tracking jitter doesn't shake the picture
+  const raw = F.input.head(); F.hs = F.hs ? { x: lerp(F.hs.x, raw.x, 0.35), y: lerp(F.hs.y, raw.y, 0.35) } : raw;
+  const head = F.hs; const K = SC * 0.85;
+  const dz = v => Math.abs(v) < 0.1 ? 0 : v - Math.sign(v) * 0.1;
+  const off = { x: -dz(head.x) * K * 0.4, y: -dz(head.y) * K * 0.2 };   // only he shifts a little when you move; the arena stays put
+  ringBg(ctx, W, H, { x: 0, y: 0 }, t);
   const mv = footwork(t);
   const s = SC * look.h * mv.z;
-  const bob = Math.sin(t / 230 * (FOOT[f.id] || FOOT.d).bounce) * SC * 0.018;
-  const cx = W / 2 + off.x + mv.x * Math.min(W, SC * 1.6) * 0.32 + mv.lean * SC * 0.06;
+  const bob = Math.abs(Math.sin(t / 230 * (FOOT[f.id] || FOOT.d).bounce)) * SC * 0.022;
+  const cx = W / 2 + off.x + mv.x * Math.min(W, SC * 1.6) * 0.42;
   let cy = H * FY + off.y + bob - (look.h - 1) * SC * 0.2 + (mv.z - 1) * SC * 0.12 + mv.dip * SC * 0.08;
   let crouch = f.id === 'peekaboo' ? SC * 0.04 : 0, tell = false;
   const gl = restGloves(cx, cy + crouch, s, f.southpaw);
@@ -825,7 +873,28 @@ function renderFight(t) {
     const g = punchGlove(tr.type, tr.rest, tr.tgt, Math.max(0, tr.e - i * 0.09), SC, tr.hside, gMax);
     ctx.globalAlpha = 0.16 - i * 0.04; ctx.fillStyle = f.look.glove; ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
   }
-  drawFighter(ctx, { cx: cx + (Math.random() - 0.5) * shake, cy: cy - snap * SC * 0.03, s, look, southpaw: f.southpaw, crouch, tell, gloves: gl, front });
+  // body mechanics: load, rotate through the punch, head off the centre line, recover
+  let tw = 0, ln = (mv.tx - mv.x) * 0.9 + mv.lean * 0.4, bhx = mv.hsx * 0.05, bhy = 0;
+  const MAG = { jab: 0.45, cross: 0.95, lhook: 0.9, rhook: 1, lupper: 0.6, rupper: 0.8 };
+  for (const p of punches) {
+    const d = p.impact - p.launch, e = (t - p.launch) / d;
+    let prof = 0;
+    if (e > -0.6 && e < 0) prof = -0.3 * (e + 0.6) / 0.6;            // load the opposite way
+    else if (e >= 0 && e <= 1) prof = Math.sin(e * Math.PI / 2);
+    else if (e > 1) prof = Math.max(0, 1 - (e - 1) * 2.5);
+    const lead = handOf(p.type) === 'lead', dir = lead ? 1 : -1;
+    tw += dir * MAG[p.type] * prof;
+    if (p.type === 'lhook' || p.type === 'rhook') ln += (lead ? -side : side) * 0.6 * prof;
+    if ((p.type === 'lupper' || p.type === 'rupper') && e < 0.4) bhy += 0.035 * Math.sin(Math.max(0, e + 0.6) / 1.0 * Math.PI);
+    bhx += (lead ? -side : side) * 0.025 * Math.max(0, prof);
+  }
+  if (tell) { tw -= 0.15; bhy += 0.01; }
+  // idle life: breathing, gloves pumping, a lead hand that paws
+  const ph = t / 170;
+  gl.lead.y += Math.sin(ph) * s * 0.012; gl.rear.y += Math.sin(ph + 1.7) * s * 0.01;
+  gl.lead.x += Math.sin(t / 410) * s * 0.012 * side;
+  drawFighter(ctx, { cx: cx + (Math.random() - 0.5) * shake, cy: cy - snap * SC * 0.03, s, look, southpaw: f.southpaw, crouch, tell, gloves: gl, front,
+    twist: clamp(tw, -1, 1), lean: clamp(ln, -1.2, 1.2), hx: clamp(bhx, -0.08, 0.08), hy: bhy, breath: Math.sin(t / 900) });
   if (snap > 0) { ctx.fillStyle = 'rgba(255,220,120,' + snap * 0.5 + ')'; ctx.beginPath(); ctx.arc(cx, cy - SC * 0.02, SC * 0.12 * (1.5 - snap), 0, 7); ctx.fill(); }
   // hit flash + low health vignette
   if (F.hitT && t - F.hitT < 520) {

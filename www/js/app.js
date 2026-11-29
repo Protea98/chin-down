@@ -196,7 +196,7 @@ function renderSpec() {
   if (SEC === 'def') {
     const lv = D.defenceLevel(L, f);
     rows = [['Rounds', lv.rounds + ' × ' + fmtClock(rl * 1000) + ', 1:00 rest'], ['Straight punch lands in', lv.travel + ' ms'], ['Punches per round', '≈ ' + Math.round(lv.perRound * rl / 180)],
-      ['Longest combination', lv.maxCombo + ' punches'], ['Feints', lv.feint ? 'Yes' : 'No'], ['Calls', lv.cue ? 'Moves called for you' : 'None — read him'],
+      ['Longest combination', lv.maxCombo + ' punches'], ['Feints', lv.feint ? 'Yes' : 'No'], ['Guide', lv.cue ? 'Green half of the screen shows where your head goes' : 'None — read him'],
       ['Hands at chin', lv.guardStrict ? 'Hit if your guard is down' : 'Warning only'], ['Pass mark', 'Defend ' + lv.target + '% and stay on your feet']];
     if (f.southpaw) warn = 'Southpaw: his jab comes from your left. Every slip is mirrored.';
   } else {
@@ -274,7 +274,7 @@ function startFight(input, touch) {
   F.lives = F.lv.lives || 0;
   show('none'); setHud(true); keepAwake(true);
   if (input.kind === 'cam') Cam.feed = true;
-  flash('ROUND 1', F.f.name.toUpperCase(), 1600); speak('Round one.');
+  flash('ROUND 1', F.sec === 'def' && F.lv.cue ? 'MOVE YOUR HEAD INTO THE GREEN' : F.f.name.toUpperCase(), 2000); speak(F.sec === 'def' && F.lv.cue ? 'Round one. Move your head into the green.' : 'Round one.');
   hud();
 }
 function setHud(on) {
@@ -396,7 +396,7 @@ function updateDefence(t) {
     if (!p.swooshed && t >= p.launch) { p.swooshed = true; sfx.swoosh(); }
     if (lv.cue && !p.cued) {
       const at = i === 0 ? (lv.cueEarly ? A.start : p.launch - 80) : Math.min(p.launch - 80, A.punches[i - 1].impact - 60);
-      if (t >= at) { p.cued = true; const mv = D.bestMove(p.type, f.southpaw); cue(D.MOVE_LABEL[mv]); speak(D.MOVE_SAY[mv]); }
+      if (t >= at) { p.cued = true; const mv = D.bestMove(p.type, f.southpaw); cue((mv === 'BLOCK' ? 'GLOVES UP · ' : 'HEAD → ') + D.MOVE_LABEL[mv]); speak(D.MOVE_SAY[mv]); }
     }
     if (!p.res && t >= p.impact + F.input.lat) resolvePunch(p, t);
   });
@@ -665,13 +665,13 @@ function restGloves(cx, cy, s, southpaw) {
   return { lead: { x: cx + side * s * 0.11, y: cy + s * 0.1, r: r0 }, rear: { x: cx - side * s * 0.1, y: cy + s * 0.05, r: r0 } };
 }
 /* position of a punching glove. e: 0..1 approach; side: screen side of the hand (+1 right) */
-function punchGlove(type, rest, tgt, e, s, side) {
+function punchGlove(type, rest, tgt, e, s, side, maxR) {
   const k = Math.pow(e, 1.6);
   let x, y;
   if (type === 'jab' || type === 'cross') { x = lerp(rest.x, tgt.x, k); y = lerp(rest.y, tgt.y, k); }
   else if (type === 'lhook' || type === 'rhook') { x = lerp(rest.x, tgt.x, k) + Math.sin(Math.PI * k) * s * 0.42 * side; y = lerp(rest.y, tgt.y, k) - Math.sin(Math.PI * k) * s * 0.05; }
   else { x = lerp(rest.x, tgt.x, k); y = lerp(rest.y + s * 0.25, tgt.y, k) + Math.sin(Math.PI * k) * s * 0.2; }
-  return { x, y, r: lerp(rest.r, s * 0.5, Math.pow(e, 2.1)) };
+  return { x, y, r: lerp(rest.r, maxR || s * 0.3, Math.pow(e, 2.1)) };
 }
 function renderFight(t) {
   const f = F.f, look = f.look, s = SC * look.h;
@@ -694,6 +694,13 @@ function renderFight(t) {
     punches.push(...A.punches);
   }
   if (F.sec === 'cmb' && F.c && F.c.phase === 'counter') punches.push(F.c.p);
+  // glove size at impact: modest at low levels, fills the screen only at the top levels
+  const gMax = SC * lerp(0.2, 0.5, Math.pow((F.L - 1) / 49, 1.3));
+  // coached levels: half-screen guide showing where to move your HEAD
+  if (F.sec === 'def' && F.lv.cue) for (const p of punches) {
+    const from = p === (F.attack && F.attack.punches[0]) && F.lv.cueEarly ? F.attack.start : p.launch - 120;
+    if (t >= from && t <= p.impact + 150) { headGuide(D.bestMove(p.type, f.southpaw), clamp((t - from) / 120, 0, 1)); break; }
+  }
   for (const p of punches) {
     if (t < p.launch) continue;
     const hand = handOf(p.type), aim = p.aim || head;
@@ -702,14 +709,14 @@ function renderFight(t) {
     const dur = p.impact - p.launch; let e = (t - p.launch) / dur;
     const rest = gl[hand]; let g;
     const hside = hand === 'lead' ? side : -side;
-    if (e <= 1) g = punchGlove(p.type, rest, tgt, e, SC, hside);
+    if (e <= 1) g = punchGlove(p.type, rest, tgt, e, SC, hside, gMax);
     else {
       const after = t - p.impact;
       if (p.res === 'slip' || p.res === 'block') {   // carries on past you
-        const k = clamp(after / 260, 0, 1); const g1 = punchGlove(p.type, rest, tgt, 1, SC, hside);
+        const k = clamp(after / 260, 0, 1); const g1 = punchGlove(p.type, rest, tgt, 1, SC, hside, gMax);
         g = after < 260 ? { x: g1.x + (g1.x - W / 2) * k * 0.6, y: g1.y, r: g1.r * (1 + k * 0.2) } : null;
-        if (!g) { const k2 = clamp((after - 260) / 260, 0, 1); g = punchGlove(p.type, rest, tgt, 1 - k2, SC, hside); g.r = lerp(SC * 0.075, rest.r, k2); }
-      } else { const k2 = clamp((after - 200) / 300, 0, 1); g = punchGlove(p.type, rest, tgt, 1 - k2, SC, hside); }
+        if (!g) { const k2 = clamp((after - 260) / 260, 0, 1); g = punchGlove(p.type, rest, tgt, 1 - k2, SC, hside, gMax); g.r = lerp(SC * 0.075, rest.r, k2); }
+      } else { const k2 = clamp((after - 200) / 300, 0, 1); g = punchGlove(p.type, rest, tgt, 1 - k2, SC, hside, gMax); }
     }
     if (e < 2.5) { gl[hand] = g; front = hand; }
   }
@@ -721,7 +728,43 @@ function renderFight(t) {
   // hit flash + low health vignette
   if (F.hitT && t - F.hitT < 350) { ctx.fillStyle = 'rgba(255,30,30,' + (0.4 * (1 - (t - F.hitT) / 350)) + ')'; ctx.fillRect(0, 0, W, H); }
   if (F.health < 30) { const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75); v.addColorStop(0, 'rgba(255,0,0,0)'); v.addColorStop(1, 'rgba(255,0,0,' + (0.2 + Math.sin(t / 200) * 0.06) + ')'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H); }
+  // your head marker: the thing you have to move
+  if (F.sec === 'def' || (F.c && F.c.phase === 'counter')) {
+    const hx = W / 2 + head.x * SC * 0.55, hy = H * 0.47 + head.y * SC * 0.55;
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 3; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.arc(hx, hy, SC * 0.07, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '800 10px system-ui'; ctx.textAlign = 'center'; ctx.fillText('YOUR HEAD', hx, hy + SC * 0.07 + 14);
+  }
   if (F.touch) { ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('◀ SLIP', W / 6, H - 30); ctx.fillText('SLIP ▶', W * 5 / 6, H - 30); ctx.fillText('▼ BOB', W / 2, H - 30); ctx.fillText('▲ BLOCK', W / 2, H * 0.2); }
+}
+function headGuide(move, a) {
+  const red = 'rgba(255,59,59,' + 0.28 * a + ')', grn = 'rgba(43,214,123,' + 0.32 * a + ')';
+  const band = H * 0.36;
+  ctx.save();
+  if (move === 'SLIP_L' || move === 'SLIP_R') {
+    const safeRight = move === 'SLIP_R';
+    ctx.fillStyle = safeRight ? red : grn; ctx.fillRect(0, 0, W / 2, H);
+    ctx.fillStyle = safeRight ? grn : red; ctx.fillRect(W / 2, 0, W / 2, H);
+  } else if (move === 'DUCK' || move === 'ROLL_L' || move === 'ROLL_R') {
+    ctx.fillStyle = red; ctx.fillRect(0, 0, W, H - band);
+    ctx.fillStyle = grn;
+    if (move === 'DUCK') ctx.fillRect(0, H - band, W, band);
+    else ctx.fillRect(move === 'ROLL_R' ? W / 2 : 0, H - band, W / 2, band);
+  } else { ctx.fillStyle = 'rgba(245,197,66,' + 0.22 * a + ')'; ctx.fillRect(0, 0, W, H); }
+  ctx.strokeStyle = 'rgba(255,255,255,' + 0.35 * a + ')'; ctx.lineWidth = 2;
+  ctx.beginPath(); if (move.startsWith('SLIP')) { ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); } else if (move !== 'BLOCK') { ctx.moveTo(0, H - band); ctx.lineTo(W, H - band); } ctx.stroke();
+  // big arrow pointing where the head goes
+  const arrow = { SLIP_L: [-1, 0], SLIP_R: [1, 0], DUCK: [0, 1], ROLL_L: [-0.7, 0.7], ROLL_R: [0.7, 0.7], BLOCK: [0, 0] }[move];
+  if (arrow[0] || arrow[1]) {
+    const cx = W / 2, cy = H * 0.47, L = SC * 0.3;
+    ctx.strokeStyle = 'rgba(255,255,255,' + 0.85 * a + ')'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+    const ex = cx + arrow[0] * L, ey = cy + arrow[1] * L;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
+    const ang = Math.atan2(arrow[1], arrow[0]);
+    ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex - Math.cos(ang - 0.5) * 26, ey - Math.sin(ang - 0.5) * 26);
+    ctx.moveTo(ex, ey); ctx.lineTo(ex - Math.cos(ang + 0.5) * 26, ey - Math.sin(ang + 0.5) * 26); ctx.stroke();
+  }
+  ctx.restore();
 }
 function drawFighterCard(c, f) {
   const x = c.getContext('2d'), w = c.width, h = c.height;

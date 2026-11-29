@@ -290,12 +290,13 @@ function renderSpec() {
       ['Longest combination', lv.maxCombo + ' punches'], ['Feints', lv.feint ? 'Yes' : 'No'], ['Guide', lv.cue ? 'Green half of the screen shows where your head goes' : 'None — read him'],
       ['Hands at chin', lv.guardStrict ? 'Hit if your guard is down' : 'Warning only'], ['Pass mark', 'Defend ' + lv.target + '% and stay on your feet']];
     if (f.southpaw) warn = 'Southpaw: his jab comes from your left. Every slip is mirrored.';
+    if (lv.weights) warn = (warn ? warn + '<br>' : '') + '<b>Hand weights: 0.5–1 kg in each hand</b>, held in your guard the whole fight — it builds the shoulder endurance to keep your hands up in the late rounds. Put them down if a shoulder or elbow hurts.';
   } else {
     const lv = D.comboLevel(L, f);
     rows = [['Rounds', lv.rounds + ' × ' + fmtClock(rl * 1000) + ', 1:00 rest'], ['Time per punch', fmtS(lv.perPunch) + ' (4 punches in ' + fmtS(lv.perPunch * 4) + ')'], ['Start within', fmtS(lv.startAllow) + ' of GO'],
       ['Straights', 'Fully extended, elbow ≥ ' + lv.extAngle + '°'], ['Other hand', 'At the chin on every punch'], ['Punch types', lv.strictType ? 'Must match exactly' : 'Right hand order'],
       ['Counters', lv.counter ? 'He fires back — move after you punch' : 'No'], ['Fails allowed', (lv.lives - 1) + ' (out on the ' + lv.lives + 'th)'], ['Pass mark', lv.target + '% of combinations clean']];
-    if (lv.weights) warn = 'Optional: hold 0.5–1 kg hand weights for this level. Don\'t lock the elbow hard. Put them down if a shoulder complains.';
+    if (lv.weights) warn = '<b>Hand weights: 0.5–1 kg in each hand</b>' + (L >= 41 ? ' for this level.' : ' (optional at this level).') + ' Extend fully but don\'t snap the elbow into a lock. Put them down if a shoulder or elbow hurts.';
   }
   if (rl !== 180) warn = (warn ? warn + '<br>' : '') + 'Practice round length is on — this fight won\'t unlock the next level.';
   $('pfSpec').innerHTML = rows.map(r => '<span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b>').join('');
@@ -381,6 +382,7 @@ function startFight(input, touch) {
   F.lives = F.lv.lives || 0;
   show('none'); setHud(true); keepAwake(true); wantLandscape(true);
   if (input.kind === 'cam') Cam.feed = true;
+  if (F.lv.weights && !TUT) setTimeout(() => { if (F && F.phase === 'count') { cue('HAND WEIGHTS IN — 0.5 TO 1 KG'); speak('Hand weights in. Half a kilo to one kilo.'); } }, 1300);
   flash(F.tut ? 'LESSON ' + F.tut : 'ROUND 1', F.sec === 'def' && F.lv.cue ? 'MOVE YOUR HEAD INTO THE GREEN' : F.f.name.toUpperCase(), 2000); speak(F.sec === 'def' && F.lv.cue ? 'Round one. Move your head into the green.' : 'Round one.');
   hud();
 }
@@ -555,7 +557,7 @@ function resolvePunch(p, t) {
     const sp = r.rt == null ? 1 : r.rt < 250 ? 1.5 : r.rt < 350 ? 1.25 : r.rt < 450 ? 1.1 : 1;
     const pts = Math.round(score * sp * (1 + F.L * 0.04));
     F.score += pts; if (score === 100) F.perfect++;
-    if (out === 'block') { F.health -= dmgBase * 0.3; sfx.block(); } else sfx.slip();
+    if (out === 'block') { F.health -= dmgBase * 0.1; sfx.block(); } else sfx.slip();
     buzz(12);
     if (coached) flash(D.MOVE_LABEL[r.move], (r.rt ? Math.round(r.rt) + ' ms · ' : '') + '+' + pts, 650, score === 100 ? '#2bd67b' : '#fff');
     else flash('+' + pts, r.rt ? Math.round(r.rt) + ' ms' : '', 550, score === 100 ? '#2bd67b' : '#fff');
@@ -997,6 +999,8 @@ if (AppP) AppP.addListener('backButton', () => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && F && F.phase === 'fight') { $('quit').click(); $('quit').click(); } });
 
+if (!ST.seenIntro) $('intro').classList.remove('hidden');
+$('introGo').onclick = () => { audio(); ST.seenIntro = true; save(); $('intro').classList.add('hidden'); };
 show('home');
 /* test hooks */
 window.__slip = { get F() { return F; }, tracker, TouchInput, startFight: (sec, L, fid, input) => { SEC = sec; LEVEL = L; FIGHTER = D.fighterById(fid); startFight(input || TouchInput, true); }, show, ST, endFight };

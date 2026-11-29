@@ -61,6 +61,7 @@
       feint: L < 8 ? 0 : Math.min(0.35, (0.05 + 0.18 * p) * f.feint),
       cue: L <= 10, cueEarly: false, guardStrict: L > 5,
       target: Math.round(55 + 35 * p),                               // % of punches you must defend
+      weights: L >= 41,                                              // final levels: light hand weights held in the guard
       power: f.power
     };
   }
@@ -221,8 +222,8 @@
     { id: 'safety', title: 'Weights & safety', html: `
 <h3>Hand weights</h3>
 <ul>
-<li>From level 31 the Combos section suggests shadow boxing with <b>light</b> hand weights: 0.5–1 kg each. Strength coaches who use them stay at 0.5–2 kg so speed and technique hold up.</li>
-<li>Use them in the Combos section only — never for defence work.</li>
+<li>Combos levels 31–40 suggest <b>light</b> hand weights (0.5–1 kg each); from level 41 they are part of the level in both sections. Strength coaches who use them stay at 0.5–2 kg so speed and technique hold up.</li>
+<li>In Defence (levels 41–50) the weights stay in your guard the whole round — that builds the shoulder endurance to keep your hands up late in a fight.</li>
 <li>Coaches disagree on weighted shadow boxing; some avoid it for the shoulders. If your shoulders or elbows complain, put them down.</li>
 <li>Don't lock the elbow hard at the end of the punch with weight in your hand.</li>
 </ul>

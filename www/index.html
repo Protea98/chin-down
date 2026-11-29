@@ -299,9 +299,11 @@ button{font:inherit;color:inherit}
   <div class="set"><label>Camera preview in fights</label><div class="seg" data-set="pip"><button data-v="on">Show</button><button data-v="off">Hide</button></div></div>
   <button class="btn" id="resetProg">Reset progress</button>
   <p class="note center" style="margin-top:8px">All tracking happens on this phone. Nothing is recorded or uploaded.</p>
+  <p class="center" style="margin-top:18px;font-size:9px;color:#55555f;line-height:1.4">Credits: base body mesh by Cloud9Devs, CC BY 4.0 (creativecommons.org/licenses/by/4.0), modified. 3D engine: three.js (MIT). Pose tracking: MediaPipe (Apache 2.0).</p>
 </div></section>
 
 <video id="vid" playsinline muted autoplay style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none"></video>
+<script type="importmap">{"imports":{"three":"./js/lib/three.module.js"}}</script>
 <script src="mediapipe/pose.js"></script>
 <script src="js/motion.js"></script>
 <script src="js/data.js"></script>

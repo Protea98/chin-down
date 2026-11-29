@@ -273,7 +273,7 @@ function openPrefight() {
     return '<button class="fc' + (lock ? ' lock' : '') + (f === FIGHTER ? ' sel' : '') + '" data-f="' + f.id + '"><canvas width="400" height="220"></canvas><b>' + esc(f.name) + (f.southpaw ? ' · L' : '') + '</b><span>' + (lock ? 'Unlocks at level ' + f.unlock : esc(f.style)) + '</span>' +
       '<div class="bars">' + bar('Speed', (f.speed - 0.8) / 0.45) + bar('Volume', (f.volume - 0.7) / 0.75) + bar('Power', (f.power - 0.8) / 0.7) + bar('Tricks', f.feint / 1.6) + '</div></button>';
   }).join('');
-  document.querySelectorAll('#pfFighters canvas').forEach((c, i) => { drawFighterCard(c, D.FIGHTERS[i]); if (use3d()) { const x = c.getContext('2d'); ringBg(x, c.width, c.height, { x: 0, y: 0 }); try { F3D.snapshot(c, D.FIGHTERS[i].look, D.FIGHTERS[i].southpaw); } catch (e) { drawFighterCard(c, D.FIGHTERS[i]); } } });
+  document.querySelectorAll('#pfFighters canvas').forEach((c, i) => drawFighterCard(c, D.FIGHTERS[i]));
   const sel = $('pfFighters').querySelector('.sel'); if (sel) sel.scrollIntoView({ inline: 'center', block: 'nearest' });
   renderSpec(); show('prefight');
 }

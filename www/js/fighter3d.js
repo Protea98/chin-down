@@ -1,6 +1,8 @@
 /* Chin Down — 3D fighter (three.js). Takes the same screen-space state the 2D fighter uses,
    so all game logic, punch paths and timing stay unchanged. Original character design. */
-import * as THREE from './lib/three.module.js';
+import * as THREE from 'three';
+import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from './lib/utils/SkeletonUtils.js';
 
 const FOV = 38;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -17,10 +19,10 @@ export function createFighter3D(canvas) {
 
   // lighting: warm bulb overhead-front-left, red neon rim behind-right, purple rim behind-left
   scene.add(new THREE.HemisphereLight(0x9a8aa0, 0x1a0c0a, 0.32));
-  const aim = new THREE.Object3D(); aim.position.set(0, 0, -3); scene.add(aim);
-  const key = new THREE.DirectionalLight(0xffe8d2, 3.4); key.position.set(-1.1, 2.6, 1.2); key.target = aim; scene.add(key);
-  const rimR = new THREE.DirectionalLight(0xff2850, 3.2); rimR.position.set(2.2, 1.2, -6.5); rimR.target = aim; scene.add(rimR);
-  const rimL = new THREE.DirectionalLight(0x8a40ff, 1.8); rimL.position.set(-2.4, 0.6, -6.5); rimL.target = aim; scene.add(rimL);
+  const aim_ = new THREE.Object3D(); aim_.position.set(0, 0, -3); scene.add(aim_);
+  const key = new THREE.DirectionalLight(0xffe8d2, 3.4); key.position.set(-1.1, 2.6, 1.2); key.target = aim_; scene.add(key);
+  const rimR = new THREE.DirectionalLight(0xff2850, 3.2); rimR.position.set(2.2, 1.2, -6.5); rimR.target = aim_; scene.add(rimR);
+  const rimL = new THREE.DirectionalLight(0x8a40ff, 1.8); rimL.position.set(-2.4, 0.6, -6.5); rimL.target = aim_; scene.add(rimL);
   const fill = new THREE.PointLight(0xffc8a0, 0.35, 0, 1.2); fill.position.set(0.3, -0.3, 0.2); scene.add(fill);
 
   let W = 1, H = 1, f = 1;
@@ -190,7 +192,7 @@ export function createFighter3D(canvas) {
 
   /* ---------- per-frame ---------- */
   // st: same object the 2D fighter takes (screen px): cx, cy, s, look, southpaw, crouch, tell, gloves{lead,rear}{x,y,r}, twist, lean, hx, hy, breath
-  function render(st) {
+  function renderProcedural(st) {
     hideAll();
     const fig = build(st.look);
     fig.parts.forEach(p => p.visible = true);
@@ -215,8 +217,138 @@ export function createFighter3D(canvas) {
       const S = new THREE.Vector3(); fig.shoulders[sx].getWorldPosition(S);
       solveArm(fig.arms[sx], S, G, sx, fig.root.quaternion);
     }
-    aim.position.copy(headW); fill.position.set(headW.x * 0.3, headW.y - 0.2, headW.z * 0.4);
+    aim_.position.copy(headW); fill.position.set(headW.x * 0.3, headW.y - 0.2, headW.z * 0.4);
     renderer.render(scene, camera);
+  }
+
+  /* ---------- realistic body model (skinned, bone-driven) ---------- */
+  const MODEL = { ready: false, failed: false, tpl: null, lum: null, reg: null, height: 1, inst: {} };
+  const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  async function loadModel(base) {
+    try {
+      const [gltf, li, ri] = await Promise.all([
+        new Promise((res, rej) => new GLTFLoader().load(base + 'models/fighter.glb', res, undefined, rej)),
+        loadImg(base + 'models/fighter_lum.png'), loadImg(base + 'models/fighter_reg.png')]);
+      const px = img => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); return x.getImageData(0, 0, c.width, c.height); };
+      MODEL.lum = px(li); MODEL.reg = px(ri); MODEL.tpl = gltf.scene;
+      MODEL.tpl.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(MODEL.tpl); MODEL.height = box.max.y - box.min.y;
+      MODEL.ready = true;
+    } catch (e) { console.error('model', e); MODEL.failed = true; }
+  }
+  function skinTone(hex) { return new THREE.Color(hex).lerp(new THREE.Color(0x8a7a74), 0.18); }
+  function paintTexture(look) {
+    const { lum, reg } = MODEL, n = lum.width * lum.height;
+    const c = document.createElement('canvas'); c.width = lum.width; c.height = lum.height;
+    const x = c.getContext('2d'), out = x.createImageData(c.width, c.height);
+    const cols = [null, skinTone(look.skin), new THREE.Color(look.trunks), new THREE.Color(look.glove), new THREE.Color(look.trim), new THREE.Color(look.boots || '#e9e9e9'), new THREE.Color('#1b1b1d')]
+      .map(cc => cc && cc.clone().convertLinearToSRGB());
+    for (let i = 0; i < n; i++) {
+      const r = reg.data[i * 4], k = lum.data[i * 4] / 127.5, cc = cols[r] || cols[1];
+      out.data[i * 4] = Math.min(255, cc.r * 255 * k); out.data[i * 4 + 1] = Math.min(255, cc.g * 255 * k); out.data[i * 4 + 2] = Math.min(255, cc.b * 255 * k); out.data[i * 4 + 3] = 255;
+    }
+    x.putImageData(out, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return t;
+  }
+  function instFor(look) {
+    const key = JSON.stringify(look);
+    if (MODEL.inst[key]) return MODEL.inst[key];
+    const obj = cloneSkinned(MODEL.tpl);
+    const mat = new THREE.MeshPhysicalMaterial({ map: paintTexture(look), roughness: 0.55, metalness: 0, clearcoat: 0.22, clearcoatRoughness: 0.4, sheen: 0.3, sheenColor: new THREE.Color(0xffc8a8) });
+    const bones = {};
+    obj.traverse(o => { if (o.isMesh) { o.material = mat; o.frustumCulled = false; } if (o.isBone) bones[o.name.replace(/^mixamorig:?/, '').replace(/_\d+$/, '')] = o; });
+    const wrap = new THREE.Group(); wrap.add(obj); wrap.scale.setScalar(1.8 / MODEL.height); scene.add(wrap);
+    const bind = {}; for (const k in bones) bind[k] = bones[k].quaternion.clone();
+    // the head is ours: take it from the procedural fighter and float it on the neck
+    const fig = build(look); const head = fig.head; head.removeFromParent(); scene.add(head);
+    wrap.updateMatrixWorld(true);
+    const wp = b => b.getWorldPosition(new THREE.Vector3());
+    const L1 = wp(bones.LeftArm).distanceTo(wp(bones.LeftForeArm)), L2 = wp(bones.LeftForeArm).distanceTo(wp(bones.LeftHand));
+    const headLen = wp(bones.Head).distanceTo(wp(bones.HeadTop_End));
+    const it = { wrap, obj, bones, bind, head, L1, L2, headLen, mat };
+    MODEL.inst[key] = it; return it;
+  }
+  const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+  function parentQ(b) { return b.parent.getWorldQuaternion(new THREE.Quaternion()); }
+  function rotWorld(b, q) { const pq = parentQ(b); const l = pq.clone().invert().multiply(q).multiply(pq); b.quaternion.premultiply(l); b.updateMatrixWorld(true); }
+  function aim(b, child, target) {
+    b.updateMatrixWorld(true);
+    const B = b.getWorldPosition(new THREE.Vector3()), C = child.getWorldPosition(new THREE.Vector3());
+    const cur = C.sub(B).normalize(), des = target.clone().sub(B).normalize();
+    rotWorld(b, new THREE.Quaternion().setFromUnitVectors(cur, des));
+  }
+  function renderModel(st) {
+    hideAll(); for (const k in MODEL.inst) { MODEL.inst[k].wrap.visible = false; MODEL.inst[k].head.visible = false; }
+    const it = instFor(st.look); it.wrap.visible = true; it.head.visible = true;
+    const B = it.bones, side = st.southpaw ? -1 : 1, tw = st.twist || 0, ln = st.lean || 0;
+    for (const k in B) B[k].quaternion.copy(it.bind[k]);
+    it.wrap.position.set(0, 0, 0);
+    it.wrap.rotation.set(0, -side * 0.38, 0);
+    it.wrap.updateMatrixWorld(true);
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(it.wrap.quaternion), right = new THREE.Vector3(1, 0, 0).applyQuaternion(it.wrap.quaternion), up = new THREE.Vector3(0, 1, 0);
+    // stance: knees bent, lead leg forward, hips sitting down a little
+    const lead = side > 0 ? 'Left' : 'Right', rear = side > 0 ? 'Right' : 'Left';
+    rotWorld(B[lead + 'UpLeg'], _q.setFromAxisAngle(right, -0.32)); rotWorld(B[lead + 'Leg'], _q.setFromAxisAngle(right, 0.38));
+    rotWorld(B[rear + 'UpLeg'], _q.setFromAxisAngle(right, 0.12)); rotWorld(B[rear + 'Leg'], _q.setFromAxisAngle(right, 0.3));
+    // torso: rotation through the punch, side lean, slight forward hunch
+    const spines = [B.Spine, B.Spine1, B.Spine2];
+    for (const sp of spines) { rotWorld(sp, _q.setFromAxisAngle(up, -side * tw * 0.17)); rotWorld(sp, _q.setFromAxisAngle(fwd, -ln * 0.06)); rotWorld(sp, _q.setFromAxisAngle(right, 0.05)); }
+    // breathing
+    B.Spine2.scale.setScalar(1 + (st.breath || 0) * 0.01);
+    // chin tucked, head slips
+    rotWorld(B.Neck, _q.setFromAxisAngle(right, 0.12));
+    rotWorld(B.Neck, _q.setFromAxisAngle(fwd, -(st.hx || 0) * 2.2));
+    it.wrap.updateMatrixWorld(true);
+    // place the body so its head lands where the game wants it
+    const mPerPx = 0.6 / (0.64 * st.s), D = f * mPerPx;
+    const headW = unproject(st.cx, st.cy + (st.crouch || 0), D);
+    const hc = B.Head.getWorldPosition(new THREE.Vector3()).lerp(B.HeadTop_End.getWorldPosition(new THREE.Vector3()), 0.45);
+    it.wrap.position.copy(headW.clone().sub(hc)); it.wrap.position.y -= (st.hy || 0) * 0.9;
+    it.wrap.updateMatrixWorld(true);
+    // arms: reach each glove; if a punch reaches past full extension he steps into it
+    const RG = 0.1; let lunge = 0;
+    const targets = {};
+    for (const k of ['lead', 'rear']) {
+      const g = st.gloves[k], depth = Math.max(0.35, D * (0.075 * st.s / Math.max(2, g.r)) - 0.1);
+      const restK = Math.max(0, 1 - (g.r / (0.075 * st.s) - 1) * 2);   // 1 in guard, 0 once punching
+      targets[k] = unproject(g.x + (k === 'lead' ? side : -side) * 0.035 * st.s * restK, g.y + 0.085 * st.s * restK, depth);
+      const sideName = k === 'lead' ? lead : rear;
+      const S = B[sideName + 'Arm'].getWorldPosition(new THREE.Vector3());
+      lunge = Math.max(lunge, S.distanceTo(targets[k]) - (it.L1 + it.L2) * 0.98);
+    }
+    if (lunge > 0) { const toCam = it.wrap.position.clone().negate().normalize(); it.wrap.position.addScaledVector(toCam, Math.min(lunge, 2.2)); it.wrap.updateMatrixWorld(true); }
+    for (const k of ['lead', 'rear']) {
+      const sn = k === 'lead' ? lead : rear, sx = sn === 'Left' ? 1 : -1;
+      const arm = B[sn + 'Arm'], fore = B[sn + 'ForeArm'], hand = B[sn + 'Hand'];
+      const S = arm.getWorldPosition(new THREE.Vector3()), G = targets[k];
+      const d = Math.min(S.distanceTo(G), (it.L1 + it.L2) * 0.999), dir = G.clone().sub(S).normalize();
+      const hint = new THREE.Vector3(sx * 0.6, -1, -0.3).applyQuaternion(it.wrap.quaternion).normalize();
+      const pole = hint.sub(dir.clone().multiplyScalar(hint.dot(dir))).normalize();
+      const a = (it.L1 * it.L1 - it.L2 * it.L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, it.L1 * it.L1 - a * a));
+      const E = S.clone().addScaledVector(dir, a).addScaledVector(pole, h), W = S.clone().addScaledVector(dir, d);
+      aim(arm, fore, E); aim(fore, hand, W);
+      // knuckles forward
+      const hd = hand.getWorldPosition(new THREE.Vector3()), tip = B[sn + 'HandIndex1'].getWorldPosition(new THREE.Vector3());
+      rotWorld(hand, new THREE.Quaternion().setFromUnitVectors(tip.sub(hd).normalize(), dir));
+    }
+    // our head on top of the neck
+    it.wrap.updateMatrixWorld(true);
+    const hb = B.Head.getWorldPosition(new THREE.Vector3()), ht = B.HeadTop_End.getWorldPosition(new THREE.Vector3());
+    const hq = B.Head.getWorldQuaternion(new THREE.Quaternion());
+    const sc = (it.headLen / 0.26) * 1.05;
+    it.head.scale.setScalar(1.15 * sc);
+    it.head.position.copy(hb.clone().lerp(ht, 0.42)).addScaledVector(fwd, 0.012);
+    it.head.quaternion.copy(it.wrap.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.08, side * 0.25 + tw * 0.15, -(st.hx || 0) * 1.5)));
+    const fig = build(st.look); fig.eyeM.emissive.setHex(st.tell ? 0x550000 : 0x000000);
+    aim2(headW);
+    renderer.render(scene, camera);
+  }
+  function aim2(headW) { aim_.position.copy(headW); fill.position.set(headW.x * 0.3, headW.y - 0.2, headW.z * 0.4); }
+  function render(st) {
+    if (MODEL.ready) { try { return renderModel(st); } catch (e) { console.error(e); MODEL.ready = false; MODEL.failed = true; } }
+    for (const k in MODEL.inst) { MODEL.inst[k].wrap.visible = false; MODEL.inst[k].head.visible = false; }
+    renderProcedural(st);
   }
   function snapshot(target, look, southpaw) {
     const w = target.width, h = target.height, keepW = W, keepH = H;
@@ -227,5 +359,6 @@ export function createFighter3D(canvas) {
     resize(keepW, keepH);
   }
   function clear() { hideAll(); renderer.render(scene, camera); }
-  return { resize, render, snapshot, clear };
+  loadModel(new URL('./', document.baseURI).href);
+  return { resize, render, snapshot, clear, model: MODEL };
 }

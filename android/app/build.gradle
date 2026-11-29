@@ -4,7 +4,7 @@ android {
     namespace = "com.omarjee.slipreflex"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.omarjee.slipreflex"
+        applicationId "com.omarjee.chindown"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "1")

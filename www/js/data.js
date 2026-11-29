@@ -1,4 +1,4 @@
-/* Slip Reflex — fighters, level design, combos, guide content */
+/* Chin Down — fighters, level design, combos, guide content */
 (function (root) {
   /* Fighter archetypes. Each is modelled on a real, well-documented boxing STYLE
      (study of fight footage and CompuBox output), not on any one person. */
@@ -6,35 +6,35 @@
     { id: 'tower', name: 'The Tower', style: 'Tall jab-and-cross boxer', unlock: 1,
       about: 'Long range, keeps you on the end of a stiff jab and a straight right behind it. Few hooks. Patient, but the jab never stops.',
       mix: { jab: 55, cross: 30, lhook: 7, rhook: 3, lupper: 3, rupper: 2 }, combo: [1, 2], volume: 0.9, speed: 0.92, power: 1.2, feint: 0.6, southpaw: false,
-      look: { skin: '#8d6e63', trunks: '#1e3a8a', trim: '#e5e7eb', glove: '#b91c1c', h: 1.12 } },
+      look: { skin: '#7a4a32', trunks: '#1e3a8a', trim: '#e5e7eb', glove: '#b91c1c', h: 1.12, hair: 'fade', guard: '#60a5fa' } },
     { id: 'slugger', name: 'The Slugger', style: 'Power brawler', unlock: 1,
       about: 'Slow, wide hooks and overhand rights loaded with power. Easy to read, painful to get wrong.',
       mix: { jab: 15, cross: 30, lhook: 25, rhook: 20, lupper: 5, rupper: 5 }, combo: [1, 2], volume: 0.8, speed: 0.85, power: 1.45, feint: 0.2, southpaw: false,
-      look: { skin: '#c68642', trunks: '#14532d', trim: '#facc15', glove: '#991b1b', h: 1.0 } },
+      look: { skin: '#c68642', trunks: '#14532d', trim: '#facc15', glove: '#991b1b', h: 1.0, hair: 'bald', beard: true, hairCol: '#2b1d14', guard: '#facc15' } },
     { id: 'dancer', name: 'The Dancer', style: 'Mobile out-boxer', unlock: 6,
       about: 'Fast feet and fast hands. Flicks double and triple jabs, then a quick one-two. Feints a lot.',
       mix: { jab: 55, cross: 30, lhook: 8, rhook: 3, lupper: 2, rupper: 2 }, combo: [1, 3], volume: 1.0, speed: 1.18, power: 0.9, feint: 1.3, southpaw: false,
-      look: { skin: '#6d4c41', trunks: '#f8fafc', trim: '#1d4ed8', glove: '#dc2626', h: 1.05 } },
+      look: { skin: '#6d4c41', trunks: '#f8fafc', trim: '#1d4ed8', glove: '#dc2626', h: 1.05, hair: 'curly', guard: '#f8fafc' } },
     { id: 'swarm', name: 'The Swarm', style: 'Pressure volume puncher', unlock: 12,
       about: 'Never stops throwing. Elite volume punchers average over 100 punches a round, nearly double the norm. Short, busy combinations to head and body.',
       mix: { jab: 22, cross: 25, lhook: 22, rhook: 15, lupper: 8, rupper: 8 }, combo: [2, 5], volume: 1.4, speed: 1.0, power: 0.85, feint: 0.5, southpaw: false,
-      look: { skin: '#a1887f', trunks: '#7c2d12', trim: '#fde68a', glove: '#b91c1c', h: 0.94 } },
+      look: { skin: '#9a6a4f', trunks: '#7c2d12', trim: '#fde68a', glove: '#b91c1c', h: 0.94, hair: 'buzz', beard: true, guard: '#ef4444' } },
     { id: 'hookartist', name: 'The Hook Artist', style: 'Left-hook specialist', unlock: 18,
       about: 'Sets up everything for the left hook — doubles it, hides it behind the jab, rips it off the cross.',
       mix: { jab: 25, cross: 20, lhook: 38, rhook: 7, lupper: 6, rupper: 4 }, combo: [1, 4], volume: 1.05, speed: 1.07, power: 1.2, feint: 0.8, southpaw: false,
-      look: { skin: '#d7a17a', trunks: '#111827', trim: '#ef4444', glove: '#7f1d1d', h: 1.0 } },
+      look: { skin: '#d7a17a', trunks: '#111827', trim: '#ef4444', glove: '#7f1d1d', h: 1.0, hair: 'buzz', hairCol: '#3b2a1e', guard: '#111827' } },
     { id: 'peekaboo', name: 'Peek-a-boo', style: 'Crouching explosive puncher', unlock: 24,
       about: 'High, tight guard, bobbing in close then exploding with hook–uppercut combinations. Short and very fast.',
       mix: { jab: 12, cross: 18, lhook: 25, rhook: 17, lupper: 14, rupper: 14 }, combo: [2, 4], volume: 1.1, speed: 1.15, power: 1.35, feint: 0.7, southpaw: false,
-      look: { skin: '#5d4037', trunks: '#000000', trim: '#e5e7eb', glove: '#111111', h: 0.9 } },
+      look: { skin: '#5d4037', trunks: '#4c1d95', trim: '#e5e7eb', glove: '#1f2937', h: 0.9, hair: 'fade', guard: '#a78bfa' } },
     { id: 'shell', name: 'The Shell', style: 'Shoulder-roll counter-puncher', unlock: 32,
       about: 'Throws less than almost anyone, but what comes is a fast pull-counter: sharp straight rights and check hooks off feints.',
       mix: { jab: 30, cross: 42, lhook: 20, rhook: 4, lupper: 2, rupper: 2 }, combo: [1, 2], volume: 0.75, speed: 1.22, power: 1.0, feint: 1.6, southpaw: false,
-      look: { skin: '#4e342e', trunks: '#e2e8f0', trim: '#b45309', glove: '#1f2937', h: 1.0 } },
+      look: { skin: '#4e342e', trunks: '#e2e8f0', trim: '#b45309', glove: '#1f2937', h: 1.0, hair: 'braids', guard: '#f59e0b' } },
     { id: 'surgeon', name: 'The Surgeon', style: 'Southpaw technician', unlock: 40,
       about: 'Southpaw — everything comes from the other side. Angles, feints and four-punch combinations that change level.',
       mix: { jab: 25, cross: 25, lhook: 18, rhook: 14, lupper: 9, rupper: 9 }, combo: [2, 5], volume: 1.15, speed: 1.2, power: 1.05, feint: 1.5, southpaw: true,
-      look: { skin: '#e0ac69', trunks: '#0f766e', trim: '#fbbf24', glove: '#b91c1c', h: 0.96 } }
+      look: { skin: '#e0ac69', trunks: '#0f766e', trim: '#fbbf24', glove: '#b91c1c', h: 0.96, hair: 'buzz', hairCol: '#4a3426', guard: '#2dd4bf' } }
   ];
   const fighterById = id => FIGHTERS.find(f => f.id === id) || FIGHTERS[0];
   const defaultFighter = L => { const u = FIGHTERS.filter(f => f.unlock <= L); return u[(L * 7) % u.length]; };

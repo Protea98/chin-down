@@ -1,4 +1,4 @@
-/* Slip Reflex — app: screens, camera, fights */
+/* Chin Down — app: screens, camera, fights */
 {
 const $ = id => document.getElementById(id);
 const now = () => performance.now();
@@ -28,17 +28,51 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(ST)); } catch (
 let AC = null;
 function audio() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === 'suspended') AC.resume(); }
 function tone(f1, f2, dur, type, vol) { if (!AC || ST.settings.sound !== 'on') return; const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime; o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur); }
-function noise(dur, vol, freq) { if (!AC || ST.settings.sound !== 'on') return; const n = Math.floor(AC.sampleRate * dur), b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n); const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = b; f.type = 'bandpass'; f.frequency.value = freq; g.gain.value = vol; s.connect(f).connect(g).connect(AC.destination); s.start(); }
+function noise(dur, vol, freq) { nz({ dur, vol, type: 'bandpass', f0: freq, f1: freq, q: 1 }); }
+/* filtered noise with a moving filter: whooshes, impacts, crowd */
+let NB = null;
+function nz(o) {
+  if (!AC || ST.settings.sound !== 'on') return;
+  if (!NB) { const n = AC.sampleRate * 2; NB = AC.createBuffer(1, n, AC.sampleRate); const d = NB.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
+  const t = AC.currentTime + (o.at || 0), s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+  s.buffer = NB; s.loop = true; f.type = o.type || 'bandpass'; f.Q.value = o.q || 1;
+  f.frequency.setValueAtTime(o.f0, t); f.frequency.exponentialRampToValueAtTime(o.f1 || o.f0, t + o.dur);
+  const atk = o.atk || 0.004;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(o.vol, t + atk); g.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
+  s.connect(f).connect(g).connect(AC.destination); s.start(t, Math.random()); s.stop(t + o.dur + 0.05);
+}
+function thump(f1, f2, dur, vol, at) { if (!AC || ST.settings.sound !== 'on') return; const t = AC.currentTime + (at || 0), o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur); }
+/* crowd bed for the length of a round */
+let crowd = null;
+function crowdOn(on) {
+  if (!AC) return;
+  if (on && !crowd && ST.settings.sound === 'on') {
+    if (!NB) nz({ dur: 0.01, vol: 0.0001, f0: 500 });
+    const s = AC.createBufferSource(), f = AC.createBiquadFilter(), f2 = AC.createBiquadFilter(), g = AC.createGain();
+    s.buffer = NB; s.loop = true; f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 0.6; f2.type = 'lowpass'; f2.frequency.value = 1800;
+    g.gain.value = 0.0001; g.gain.exponentialRampToValueAtTime(0.06, AC.currentTime + 1.5);
+    s.connect(f).connect(f2).connect(g).connect(AC.destination); s.start(); crowd = { s, g };
+  } else if (!on && crowd) { const c = crowd; crowd = null; c.g.gain.setTargetAtTime(0.0001, AC.currentTime, 0.3); setTimeout(() => { try { c.s.stop(); } catch (e) {} }, 1500); }
+}
+function crowdReact(big) { nz({ dur: big ? 1.1 : 0.7, vol: big ? 0.22 : 0.1, type: 'bandpass', f0: 380, f1: 620, q: 2.5, atk: 0.15 }); }
+function bellDing(at) { if (!AC || ST.settings.sound !== 'on') return; [[523, 1], [1176, 0.6], [1730, 0.4], [2456, 0.25], [3200, 0.12]].forEach(([fq, v]) => { const t = AC.currentTime + at, o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = fq; g.gain.setValueAtTime(0.25 * v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + 1.7); }); }
 const sfx = {
-  swoosh: () => noise(0.2, 0.45, 900),
-  slip: () => tone(660, 990, 0.12, 'triangle', 0.18),
-  hit: () => { tone(140, 40, 0.35, 'sine', 0.9); noise(0.15, 0.8, 300); },
-  bell: () => { tone(1250, 1240, 1.2, 'sine', 0.3); tone(2500, 2480, 0.9, 'sine', 0.1); setTimeout(() => { tone(1250, 1240, 1.2, 'sine', 0.3); }, 260); },
-  go: () => tone(880, 880, 0.12, 'square', 0.12),
-  good: () => { tone(700, 1050, 0.1, 'triangle', 0.2); setTimeout(() => tone(1050, 1400, 0.12, 'triangle', 0.2), 90); },
-  bad: () => tone(240, 140, 0.3, 'sawtooth', 0.12),
+  swoosh: () => nz({ dur: 0.17, vol: 0.5, type: 'bandpass', f0: 500, f1: 2600, q: 0.9, atk: 0.05 }),
+  slip: () => { nz({ dur: 0.22, vol: 0.35, type: 'bandpass', f0: 2400, f1: 700, q: 1.2, atk: 0.02 }); crowdReact(false); },
+  hit: () => {
+    thump(95, 38, 0.32, 1.0);                                                     // body of the punch
+    nz({ dur: 0.09, vol: 0.9, type: 'lowpass', f0: 1400, f1: 300, q: 0.7 });      // leather on skin
+    nz({ dur: 0.035, vol: 0.6, type: 'highpass', f0: 2500, f1: 2500, q: 0.7 });   // snap
+    crowdReact(true);
+  },
+  block: () => { thump(160, 80, 0.12, 0.6); nz({ dur: 0.07, vol: 0.6, type: 'bandpass', f0: 700, f1: 400, q: 1.5 }); },
+  land: () => { thump(120, 60, 0.12, 0.55); nz({ dur: 0.05, vol: 0.5, type: 'bandpass', f0: 1200, f1: 500, q: 1 }); },
+  bell: () => { bellDing(0); bellDing(0.28); bellDing(0.56); },
+  go: () => tone(880, 880, 0.08, 'square', 0.08),
+  good: () => { tone(700, 1050, 0.08, 'triangle', 0.15); setTimeout(() => tone(1050, 1400, 0.1, 'triangle', 0.15), 80); },
+  bad: () => { thump(110, 60, 0.25, 0.5); tone(200, 140, 0.25, 'sawtooth', 0.06); },
   tick: () => tone(1500, 1500, 0.04, 'square', 0.05),
-  thud: () => { noise(0.08, 0.6, 500); }
+  thud: () => { thump(130, 70, 0.14, 0.6); nz({ dur: 0.06, vol: 0.5, type: 'bandpass', f0: 900, f1: 400, q: 1 }); }
 };
 const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 const Plug = n => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[n]) || null;
@@ -153,7 +187,15 @@ document.addEventListener('click', e => {
   show(b.dataset.go);
 });
 
-function renderHome() { $('pDef').textContent = Math.min(50, ST.def.unlocked) + '/50'; $('pCmb').textContent = Math.min(50, ST.cmb.unlocked) + '/50'; }
+const unl = sec => ST.creator ? 50 : ST[sec].unlocked;
+const fLocked = (f, L) => !ST.creator && f.unlock > L;
+function renderHome() { $('pDef').textContent = Math.min(50, unl('def')) + '/50'; $('pCmb').textContent = Math.min(50, unl('cmb')) + '/50'; $('creatorTag').classList.toggle('hidden', !ST.creator); }
+/* creator mode: tap the logo 7 times to unlock every level and fighter */
+let logoTaps = 0, logoT = 0;
+document.querySelector('#home .logo').addEventListener('click', () => {
+  const t = Date.now(); logoTaps = t - logoT < 1500 ? logoTaps + 1 : 1; logoT = t;
+  if (logoTaps >= 7) { logoTaps = 0; ST.creator = !ST.creator; save(); renderHome(); toast(ST.creator ? 'Creator mode: everything unlocked' : 'Creator mode off'); }
+});
 
 const TIERS = {
   def: { 1: 'Levels 1–10 · Coached — the move is called for you', 11: 'Levels 11–20 · Contender — no calls, read the punch', 21: 'Levels 21–30 · Pro', 31: 'Levels 31–40 · Champion', 41: 'Levels 41–50 · Elite — pro reaction speed' },
@@ -164,14 +206,14 @@ function renderLevels() {
   let h = '';
   for (let L = 1; L <= 50; L++) {
     if (TIERS[SEC][L]) h += '<div class="tierlbl">' + TIERS[SEC][L] + '</div>';
-    const st = P.stars[L] || 0, lock = L > P.unlocked;
-    h += '<button class="lv' + (lock ? ' lock' : '') + (L === P.unlocked ? ' cur' : '') + (st ? ' done' : '') + '" data-l="' + L + '">' + (lock ? '🔒' : L) + '<small>' + '★'.repeat(st) + '</small></button>';
+    const st = P.stars[L] || 0, lock = L > unl(SEC);
+    h += '<button class="lv' + (lock ? ' lock' : '') + (L === unl(SEC) && !ST.creator ? ' cur' : '') + (st ? ' done' : '') + '" data-l="' + L + '">' + (lock ? '🔒' : L) + '<small>' + '★'.repeat(st) + '</small></button>';
   }
   $('lvGrid').innerHTML = h;
 }
 $('lvGrid').addEventListener('click', e => {
   const b = e.target.closest('[data-l]'); if (!b) return;
-  const L = +b.dataset.l; if (L > ST[SEC].unlocked) { toast('Pass level ' + (L - 1) + ' to unlock'); return; }
+  const L = +b.dataset.l; if (L > unl(SEC)) { toast('Pass level ' + (L - 1) + ' to unlock'); return; }
   LEVEL = L; openPrefight();
 });
 let toastT = 0;
@@ -192,10 +234,10 @@ function openPrefight() {
   TUT = 0;
   const L = LEVEL, P = ST[SEC];
   const saved = P.fighter[L] && D.fighterById(P.fighter[L]);
-  FIGHTER = saved && saved.unlock <= L ? saved : D.defaultFighter(L);
+  FIGHTER = saved && !fLocked(saved, L) ? saved : D.defaultFighter(L);
   $('pfTitle').textContent = 'Level ' + L + ' · ' + (SEC === 'def' ? 'Defence' : 'Combos');
   $('pfFighters').innerHTML = D.FIGHTERS.map(f => {
-    const lock = f.unlock > L;
+    const lock = fLocked(f, L);
     return '<button class="fc' + (lock ? ' lock' : '') + (f === FIGHTER ? ' sel' : '') + '" data-f="' + f.id + '"><canvas width="400" height="220"></canvas><b>' + esc(f.name) + (f.southpaw ? ' · L' : '') + '</b><span>' + (lock ? 'Unlocks at level ' + f.unlock : esc(f.style)) + '</span>' +
       '<div class="bars">' + bar('Speed', (f.speed - 0.8) / 0.45) + bar('Volume', (f.volume - 0.7) / 0.75) + bar('Power', (f.power - 0.8) / 0.7) + bar('Tricks', f.feint / 1.6) + '</div></button>';
   }).join('');
@@ -206,7 +248,7 @@ function openPrefight() {
 const bar = (k, v) => '<div>' + k + '<i style="--v:' + Math.round(clamp(v, 0.08, 1) * 100) + '%"></i></div>';
 $('pfFighters').addEventListener('click', e => {
   const b = e.target.closest('[data-f]'); if (!b) return;
-  const f = D.fighterById(b.dataset.f); if (f.unlock > LEVEL) { toast('Unlocks at level ' + f.unlock); return; }
+  const f = D.fighterById(b.dataset.f); if (fLocked(f, LEVEL)) { toast('Unlocks at level ' + f.unlock); return; }
   FIGHTER = f; ST[SEC].fighter[LEVEL] = f.id; save();
   document.querySelectorAll('.fc').forEach(x => x.classList.toggle('sel', x === b)); renderSpec();
 });
@@ -305,6 +347,7 @@ function setHud(on) {
   $('pip').classList.toggle('on', cam && ST.settings.pip === 'on');
   $('gchips').classList.toggle('on', cam);
   $('combo').classList.toggle('on', on && F && F.sec === 'cmb');
+  if (!on) $('coach').innerHTML = '';
   if (!on) { $('msg').style.opacity = 0; $('sub').style.opacity = 0; $('cue').style.opacity = 0; }
 }
 let flashT = 0;
@@ -336,7 +379,7 @@ function updateFight(t) {
   }
   if (F.phase === 'count') {
     if (needTilt()) { F.t0 = t; return; }
-    if (t - F.t0 > 1800) { F.phase = 'fight'; F.roundEnd = t + F.roundMs; F.nextAttack = t + 1200; sfx.bell(); flash('FIGHT!', '', 700, '#f5c542'); if (F.sec === 'cmb') F.c = { phase: 'reset', until: t + 1200 }; F.input.events(); }
+    if (t - F.t0 > 1800) { crowdOn(true); F.phase = 'fight'; F.roundEnd = t + F.roundMs; F.nextAttack = t + 1200; sfx.bell(); flash('FIGHT!', '', 700, '#f5c542'); if (F.sec === 'cmb') F.c = { phase: 'reset', until: t + 1200 }; F.input.events(); }
     return;
   }
   if (F.phase === 'fight') {
@@ -350,21 +393,32 @@ function updateFight(t) {
     if (left <= 0 && !busy) roundOver(t);
   }
 }
-/* Coach: don't stand square, keep bouncing on the toes */
+/* Coach: hands up, don't stand square, keep bouncing — shown live like a sensor, and called out */
 function stanceCoach(t) {
-  if (t - (F.stT || 0) < 400) return; F.stT = t;
-  const st = tracker.stanceNow();
+  if (t - (F.stT || 0) < 300) return; const dt = F.stT ? t - F.stT : 300; F.stT = t;
+  const st = tracker.stanceNow(), g = F.input.guard();
   $('gS').className = st.yaw == null ? '' : st.square ? 'bad' : 'ok';
   $('gB').className = st.flat ? 'bad' : 'ok';
-  F.sqFor = st.square ? (F.sqFor || 0) + 400 : 0;
-  F.flFor = st.flat ? (F.flFor || 0) + 400 : 0;
+  const busy = F.sec === 'cmb' && F.c && F.c.phase === 'go';          // hands leave the chin while punching
+  F.gdFor = (!busy && !(g.L && g.R)) ? (F.gdFor || 0) + dt : 0;
+  F.sqFor = st.square ? (F.sqFor || 0) + dt : 0;
+  F.flFor = st.flat ? (F.flFor || 0) + dt : 0;
   F.stTicks = (F.stTicks || 0) + 1; if (st.square) F.sqTicks = (F.sqTicks || 0) + 1; if (st.flat) F.flTicks = (F.flTicks || 0) + 1;
-  const busy = F.attack || (F.c && F.c.phase === 'go');
-  if (busy || t < (F.coachMute || 0)) return;
-  if (F.sqFor >= 2400) { F.squareWarn = (F.squareWarn || 0) + 1; F.sqFor = 0; F.coachMute = t + 5000; cue('DON\'T STAND SQUARE — TURN YOUR LEAD SHOULDER IN'); speak('Don\'t be square. Turn your shoulder.'); }
-  else if (F.flFor >= 3200) { F.flatWarn = (F.flatWarn || 0) + 1; F.flFor = 0; F.coachMute = t + 5000; cue('BOUNCE — STAY ON YOUR TOES'); speak('Bounce. Stay on your toes.'); }
+  const items = [];
+  if (F.gdFor >= 700) items.push(['HANDS UP', 'Hands up']);
+  if (F.sqFor >= 1200) items.push(['DON\'T BE SQUARE', 'Don\'t be square']);
+  if (F.flFor >= 1800) items.push(['BOUNCE', 'Bounce']);
+  $('coach').innerHTML = items.map(i => '<b>' + i[0] + '</b>').join('');
+  const key = items.map(i => i[0]).join('|');
+  if (items.length && (key !== F.coachKey || t - (F.coachSaid || 0) > 5000)) {
+    F.coachSaid = t; speak(items.map(i => i[1]).join('. '));
+    if (!F.tut) { F.score = Math.max(0, F.score - 10 * items.length); hud(); }
+    for (const i of items) { if (i[0] === 'BOUNCE') F.flatWarn = (F.flatWarn || 0) + 1; else if (i[0] === 'HANDS UP') F.handsWarn = (F.handsWarn || 0) + 1; else F.squareWarn = (F.squareWarn || 0) + 1; }
+  }
+  F.coachKey = key;
 }
 function roundOver(t) {
+  crowdOn(false);
   sfx.bell(); F.said10 = false;
   F.roundLog.push({ round: F.round, score: F.score });
   if (F.round >= F.lv.rounds) { endFight(true); return; }
@@ -458,8 +512,8 @@ function resolvePunch(p, t) {
     const sp = r.rt == null ? 1 : r.rt < 250 ? 1.5 : r.rt < 350 ? 1.25 : r.rt < 450 ? 1.1 : 1;
     const pts = Math.round(score * sp * (1 + F.L * 0.04));
     F.score += pts; if (score === 100) F.perfect++;
-    if (out === 'block') F.health -= dmgBase * 0.3;
-    sfx.slip(); buzz(12);
+    if (out === 'block') { F.health -= dmgBase * 0.3; sfx.block(); } else sfx.slip();
+    buzz(12);
     if (coached) flash(D.MOVE_LABEL[r.move], (r.rt ? Math.round(r.rt) + ' ms · ' : '') + '+' + pts, 650, score === 100 ? '#2bd67b' : '#fff');
     else flash('+' + pts, r.rt ? Math.round(r.rt) + ' ms' : '', 550, score === 100 ? '#2bd67b' : '#fff');
     if (guardDown && !lv.guardStrict) setTimeout(() => flash('HANDS UP', 'Keep your hands by your chin', 800, '#ff8a3d'), 300);
@@ -500,7 +554,7 @@ function updateCombos(t) {
     return;
   }
   if (c.phase === 'go') {
-    for (const e of F.input.events()) if (e.tStart >= c.goT - 150) c.got.push(e);
+    for (const e of F.input.events()) if (e.tStart >= c.goT - 150) { c.got.push(e); sfx.land(); }
     renderChips(c.combo, c.got);
     const n = c.combo.length;
     const limit = n * lv.perPunch, el = c.got.length ? t - c.got[0].tStart : 0;
@@ -609,7 +663,7 @@ function statsHtml() {
 function resolvedCount() { let n = F.defended + F.hits; return n || F.thrown; }
 function endFight(completed, why) {
   const f = F; if (!f) return;
-  F.phase = 'done'; Cam.feed = false; setHud(false); keepAwake(false); wantLandscape(false);
+  crowdOn(false); F.phase = 'done'; Cam.feed = false; setHud(false); keepAwake(false); wantLandscape(false);
   if (f.input.kind === 'cam') camStop();
   let pct, pass;
   if (f.sec === 'def') { pct = Math.round(f.defended / Math.max(1, resolvedCount()) * 100); pass = completed && f.health > 0 && pct >= f.lv.target; }
@@ -636,13 +690,14 @@ function endFight(completed, why) {
   }
   if (f.stTicks > 10) {
     const sq = Math.round((f.sqTicks || 0) / f.stTicks * 100), fl = Math.round((f.flTicks || 0) / f.stTicks * 100);
+    if (f.handsWarn) why2.push('Hands dropped from the chin ' + f.handsWarn + '×');
     if (sq >= 15) why2.push('Stood square ' + sq + '% of the time — turn the lead shoulder toward him');
     if (fl >= 15) why2.push('Flat-footed ' + fl + '% of the time — keep bouncing on your toes');
   }
   const top = Object.entries(f.reasons).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => k + ' (' + v + '×)');
   const list = why2.concat(top.length ? ['Most common faults:'] : [], top);
   $('resWhy').innerHTML = list.length ? '<ul>' + list.map(x => x === 'Most common faults:' ? '</ul><b>' + x + '</b><ul>' : '<li>' + esc(x) + '</li>').join('') + '</ul>' : '<b>Clean fight.</b> ' + esc(D.TIPS[f.L % D.TIPS.length]);
-  $('resNext').classList.toggle('hidden', !(pass && f.L < 50 && P.unlocked > f.L) && !(f.tut && f.tut < D.LESSONS.length));
+  $('resNext').classList.toggle('hidden', !((pass || ST.creator) && f.L < 50 && unl(f.sec) > f.L) && !(f.tut && f.tut < D.LESSONS.length));
   if (f.tut) { $('resV').textContent = 'LESSON ' + f.tut + ' DONE'; $('resV').className = 'verdict pass'; $('resStars').textContent = ''; $('resLine').textContent = D.LESSONS[f.tut - 1].title + ' · tutorial'; $('resNext').textContent = 'Next lesson'; } else $('resNext').textContent = 'Next level';
   speak(pass ? 'Level passed.' : (why === 'Knocked out' ? 'Knocked out.' : 'Level failed.'));
   LEVEL = f.L; lastTut = f.tut || 0; lastInput = f.input.kind; F = null; show('result');
@@ -658,54 +713,8 @@ function fitCalCanvas() { const c = $('calCanvas'); if (!c) return; const land =
 function resize() { const d = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(d, 0, 0, d, 0, 0); SC = W > H ? Math.min(H * 0.95, W * 0.55) : Math.min(W * 1.05, H * 0.6); TY = W > H ? 0.46 : 0.42; FY = W > H ? 0.37 : 0.31; fitCalCanvas(); }
 addEventListener('resize', resize); resize();
 
-function ringBg(c, w, h, off) {
-  const g = c.createRadialGradient(w / 2, h * 0.38, 10, w / 2, h * 0.45, Math.max(w, h) * 0.8);
-  g.addColorStop(0, '#2c1b1b'); g.addColorStop(0.5, '#141016'); g.addColorStop(1, '#07070a');
-  c.fillStyle = g; c.fillRect(0, 0, w, h);
-  c.save(); c.translate(off.x * 0.3, off.y * 0.3);
-  for (let i = 0; i < 3; i++) { const y = h * (0.28 + i * 0.075); c.strokeStyle = 'rgba(245,197,66,' + (0.12 - i * 0.03) + ')'; c.lineWidth = 3; c.beginPath(); c.moveTo(-60, y + 6); c.quadraticCurveTo(w / 2, y - 8, w + 60, y + 6); c.stroke(); }
-  c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(w / 2, h * 0.98, w * 0.7, h * 0.12, 0, 0, 7); c.fill();
-  c.restore();
-  const s = c.createRadialGradient(w / 2, h * 0.05, 0, w / 2, h * 0.05, h * 0.7); s.addColorStop(0, 'rgba(255,240,210,.09)'); s.addColorStop(1, 'rgba(255,240,210,0)'); c.fillStyle = s; c.fillRect(0, 0, w, h);
-}
-function glove(c, x, y, r, dir, col) {
-  c.save(); c.translate(x, y);
-  c.shadowColor = 'rgba(255,40,40,.3)'; c.shadowBlur = r * 0.5;
-  const g = c.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r * 1.1);
-  g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(0.3, col); g.addColorStop(1, '#000');
-  c.fillStyle = col; c.beginPath(); c.ellipse(0, 0, r, r * 1.08, 0, 0, 7); c.fill();
-  c.fillStyle = g; c.globalAlpha = 0.55; c.fill(); c.globalAlpha = 1; c.shadowBlur = 0;
-  c.fillStyle = col; c.beginPath(); c.ellipse(dir * r * 0.78, r * 0.15, r * 0.32, r * 0.45, dir * 0.4, 0, 7); c.fill();
-  c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = r * 0.06; c.beginPath(); c.arc(0, -r * 0.05, r * 0.62, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
-  c.fillStyle = '#f2f2f2'; c.beginPath(); c.ellipse(0, r * 0.92, r * 0.62, r * 0.2, 0, 0, 7); c.fill();
-  c.restore();
-}
-function shade(hex, k) { const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255; r = clamp(Math.round(r * k), 0, 255); g = clamp(Math.round(g * k), 0, 255); b = clamp(Math.round(b * k), 0, 255); return 'rgb(' + r + ',' + g + ',' + b + ')'; }
+const { ringBg, glove, drawFighter, shade } = window.ART;
 
-/* Draw an opponent. st: {cx, cy, s, look, southpaw, crouch, tell, gloves:{lead,rear}, front} */
-function drawFighter(c, st) {
-  const { cx, s, look } = st; const cy = st.cy + (st.crouch || 0);
-  const shY = cy + s * 0.17, shW = s * 0.27 * (look.h > 1 ? 1.05 : 1);
-  const skin = look.skin;
-  const tg = c.createLinearGradient(cx - shW, 0, cx + shW, 0); tg.addColorStop(0, shade(skin, 0.6)); tg.addColorStop(0.5, shade(skin, 1.1)); tg.addColorStop(1, shade(skin, 0.55));
-  c.fillStyle = tg; c.beginPath(); c.moveTo(cx - shW, shY); c.quadraticCurveTo(cx, shY - s * 0.05, cx + shW, shY);
-  c.lineTo(cx + s * 0.17, cy + s * 0.66); c.lineTo(cx - s * 0.17, cy + s * 0.66); c.closePath(); c.fill();
-  c.strokeStyle = 'rgba(0,0,0,.18)'; c.lineWidth = 2; c.beginPath(); c.moveTo(cx, shY + s * 0.08); c.lineTo(cx, cy + s * 0.62); c.stroke();
-  c.beginPath(); c.moveTo(cx - s * 0.1, shY + s * 0.12); c.quadraticCurveTo(cx - s * 0.03, shY + s * 0.16, cx, shY + s * 0.12); c.quadraticCurveTo(cx + s * 0.03, shY + s * 0.16, cx + s * 0.1, shY + s * 0.12); c.stroke();
-  c.fillStyle = look.trunks; c.beginPath(); c.moveTo(cx - s * 0.19, cy + s * 0.64); c.lineTo(cx + s * 0.19, cy + s * 0.64); c.lineTo(cx + s * 0.26, cy + s * 1.4); c.lineTo(cx - s * 0.26, cy + s * 1.4); c.closePath(); c.fill();
-  c.fillStyle = look.trim; c.fillRect(cx - s * 0.19, cy + s * 0.63, s * 0.38, s * 0.04);
-  c.fillStyle = shade(skin, 0.75); c.fillRect(cx - s * 0.045, cy + s * 0.06, s * 0.09, s * 0.1);
-  const hg = c.createRadialGradient(cx - s * 0.03, cy - s * 0.03, s * 0.01, cx, cy, s * 0.12); hg.addColorStop(0, shade(skin, 1.2)); hg.addColorStop(1, shade(skin, 0.6));
-  c.fillStyle = hg; c.beginPath(); c.ellipse(cx, cy, s * 0.085, s * 0.105, 0, 0, 7); c.fill();
-  c.fillStyle = '#111'; c.beginPath(); c.ellipse(cx, cy - s * 0.07, s * 0.08, s * 0.045, 0, Math.PI, 0); c.fill();
-  c.fillStyle = st.tell ? '#ff3b3b' : 'rgba(255,255,255,.7)';
-  c.fillRect(cx - s * 0.045, cy - s * 0.005, s * 0.03, s * 0.009); c.fillRect(cx + s * 0.015, cy - s * 0.005, s * 0.03, s * 0.009);
-  const side = st.southpaw ? -1 : 1;           // orthodox: his lead (left) hand is on the viewer's right
-  const shoulder = { lead: { x: cx + side * shW * 0.85, y: shY + s * 0.02 }, rear: { x: cx - side * shW * 0.85, y: shY + s * 0.02 } };
-  const arm = k => { const g = st.gloves[k], sh = shoulder[k]; c.strokeStyle = shade(skin, 0.85); c.lineCap = 'round'; c.lineWidth = Math.max(s * 0.06, g.r * 0.7); c.beginPath(); c.moveTo(sh.x, sh.y); c.quadraticCurveTo(sh.x + (sh.x - cx) * 0.2, shY + s * 0.18, g.x, g.y + g.r * 0.6); c.stroke(); };
-  const order = st.front === 'lead' ? ['rear', 'lead'] : ['lead', 'rear'];
-  for (const k of order) { arm(k); const g = st.gloves[k]; glove(c, g.x, g.y, g.r, (k === 'lead' ? -side : side), look.glove); }
-}
 function restGloves(cx, cy, s, southpaw) {
   const side = southpaw ? -1 : 1, r0 = s * 0.075;
   return { lead: { x: cx + side * s * 0.11, y: cy + s * 0.1, r: r0 }, rear: { x: cx - side * s * 0.1, y: cy + s * 0.05, r: r0 } };
@@ -756,9 +765,11 @@ function footwork(t) {
 }
 function renderFight(t) {
   const f = F.f, look = f.look;
+  ctx.save();
+  if (F.hitT && t - F.hitT < 300) { const k = (1 - (t - F.hitT) / 300) * SC * 0.05; ctx.translate((Math.random() - 0.5) * k, (Math.random() - 0.5) * k); }
   const head = F.input.head(); const K = SC * 0.85;
-  const off = { x: -head.x * K, y: -head.y * K };
-  ringBg(ctx, W, H, off);
+  const off = { x: -head.x * K, y: -head.y * K * 0.45 };
+  ringBg(ctx, W, H, off, t);
   const mv = footwork(t);
   const s = SC * look.h * mv.z;
   const bob = Math.sin(t / 230 * (FOOT[f.id] || FOOT.d).bounce) * SC * 0.018;
@@ -817,7 +828,13 @@ function renderFight(t) {
   drawFighter(ctx, { cx: cx + (Math.random() - 0.5) * shake, cy: cy - snap * SC * 0.03, s, look, southpaw: f.southpaw, crouch, tell, gloves: gl, front });
   if (snap > 0) { ctx.fillStyle = 'rgba(255,220,120,' + snap * 0.5 + ')'; ctx.beginPath(); ctx.arc(cx, cy - SC * 0.02, SC * 0.12 * (1.5 - snap), 0, 7); ctx.fill(); }
   // hit flash + low health vignette
-  if (F.hitT && t - F.hitT < 350) { ctx.fillStyle = 'rgba(255,30,30,' + (0.4 * (1 - (t - F.hitT) / 350)) + ')'; ctx.fillRect(0, 0, W, H); }
+  if (F.hitT && t - F.hitT < 520) {
+    const k = 1 - (t - F.hitT) / 520;
+    ctx.fillStyle = 'rgba(200,0,0,' + (0.38 * k) + ')'; ctx.fillRect(0, 0, W, H);
+    const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.15, W / 2, H / 2, Math.max(W, H) * 0.7);
+    v.addColorStop(0, 'rgba(255,40,40,0)'); v.addColorStop(1, 'rgba(120,0,0,' + (0.75 * k) + ')'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+    if (t - F.hitT < 90) { ctx.fillStyle = 'rgba(255,255,255,' + (0.35 * (1 - (t - F.hitT) / 90)) + ')'; ctx.fillRect(0, 0, W, H); }
+  }
   if (F.health < 30) { const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75); v.addColorStop(0, 'rgba(255,0,0,0)'); v.addColorStop(1, 'rgba(255,0,0,' + (0.2 + Math.sin(t / 200) * 0.06) + ')'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H); }
   // your head marker: the thing you have to move
   if (F.sec === 'def' || (F.c && F.c.phase === 'counter')) {
@@ -827,6 +844,7 @@ function renderFight(t) {
     ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '800 10px system-ui'; ctx.textAlign = 'center'; ctx.fillText('YOUR HEAD', hx, hy + SC * 0.07 + 14);
   }
   if (F.touch) { ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('◀ SLIP', W / 6, H - 30); ctx.fillText('SLIP ▶', W * 5 / 6, H - 30); ctx.fillText('▼ BOB', W / 2, H - 30); ctx.fillText('▲ BLOCK', W / 2, H * 0.2); }
+  ctx.restore();
 }
 function headGuide(move, a) {
   const red = 'rgba(255,59,59,' + 0.28 * a + ')', grn = 'rgba(43,214,123,' + 0.32 * a + ')';

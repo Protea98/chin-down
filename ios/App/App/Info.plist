@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Slip Reflex uses the camera to track your head and hand movement while you train. Video stays on your phone and is never recorded.</string>
+	<string>Chin Down uses the camera to track your head and hand movement while you train. Video stays on your phone and is never recorded.</string>
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Slip Reflex</string>
+        <string>Chin Down</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

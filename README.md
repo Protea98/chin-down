@@ -1,4 +1,4 @@
-# Slip Reflex — Boxing Trainer
+# Chin Down — Boxing Trainer
 
 A boxing training app that uses the phone's front camera to read your movement.
 
@@ -8,7 +8,7 @@ A boxing training app that uses the phone's front camera to read your movement.
 - All tracking runs on the phone (MediaPipe Pose, bundled). No video leaves the device.
 
 ## Download
-Open **Releases** (right-hand side of this page) on your Android phone and tap **SlipReflex.apk**. Android will ask you to allow installing from your browser the first time.
+Open **Releases** (right-hand side of this page) on your Android phone and tap **ChinDown.apk**. Android will ask you to allow installing from your browser the first time.
 
 ## iPhone (and any phone)
 Open **https://protea98.github.io/chin-down/** in Safari → Share → **Add to Home Screen**. It installs like an app, works offline after the first open, and uses the camera the same way.
@@ -17,7 +17,7 @@ Open **https://protea98.github.io/chin-down/** in Safari → Share → **Add to 
 `www/` is the app (HTML/JS). Capacitor wraps it as an Android app in `android/`. Every push to `main` builds the Android app on GitHub Actions (published under Releases) and publishes the web version to GitHub Pages. `ios/` is the native iPhone project for the App Store (needs an Apple Developer account and a Mac or a macOS build service).
 
 ## Google Play
-Add these repository secrets (Settings → Secrets and variables → Actions) and the build also produces `SlipReflex-GooglePlay.aab`, signed for Play:
+Add these repository secrets (Settings → Secrets and variables → Actions) and the build also produces `ChinDown-GooglePlay.aab`, signed for Play:
 `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 Never commit the keystore file itself.
 

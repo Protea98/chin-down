@@ -1,6 +1,6 @@
 {
-  "name": "Slip Reflex — Boxing Trainer",
-  "short_name": "Slip Reflex",
+  "name": "Chin Down — Boxing Trainer",
+  "short_name": "Chin Down",
   "description": "Camera-tracked boxing training: slip real-speed punches and throw combos checked live.",
   "start_url": "./",
   "scope": "./",

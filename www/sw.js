@@ -1,5 +1,5 @@
 /* Offline cache: the app works without signal once opened. */
-const V = 'slip-v1';
+const V = 'chindown-v1';
 const CORE = ['./', 'index.html', 'js/app.js', 'js/data.js', 'js/motion.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'mediapipe/pose.js', 'mediapipe/pose_solution_packed_assets_loader.js', 'mediapipe/pose_solution_packed_assets.data',
   'mediapipe/pose_solution_simd_wasm_bin.js', 'mediapipe/pose_solution_simd_wasm_bin.wasm', 'mediapipe/pose_web.binarypb', 'mediapipe/pose_landmark_lite.tflite'];

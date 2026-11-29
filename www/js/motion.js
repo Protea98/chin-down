@@ -1,4 +1,4 @@
-/* Slip Reflex — motion analysis from MediaPipe pose landmarks.
+/* Chin Down — motion analysis from MediaPipe pose landmarks.
    Pure logic (no DOM) so it can be tested with synthetic poses. */
 (function (root) {
   const NOSE = 0, MOUTH_L = 9, MOUTH_R = 10, LS = 11, RS = 12, LE = 13, RE = 14, LW = 15, RW = 16;

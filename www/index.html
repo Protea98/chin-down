@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0a0f">
-<title>Slip Reflex — Boxing Trainer</title>
+<title>Chin Down — Boxing Trainer</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Slip Reflex">
+<meta name="apple-mobile-web-app-title" content="Chin Down">
 <style>
 /* VOICE: gym-floor coach, loud and direct. IDEA: a fight-night broadcast graphic over a dark ring.
    PICTURE: the opponent fills the screen. COLOUR: ring black, championship gold, corner red/green.
@@ -28,7 +28,7 @@ button{font:inherit;color:inherit}
 .top{display:flex;align-items:center;gap:12px;margin-bottom:16px}
 .back{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:20px;cursor:pointer;flex:none}
 .top h2{font-size:22px;font-weight:900;font-style:italic;letter-spacing:.5px}
-.logo{font-size:clamp(64px,22vw,110px);font-weight:900;font-style:italic;letter-spacing:-2px;line-height:.9;background:linear-gradient(180deg,#fff 20%,var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 18px rgba(245,197,66,.35));text-align:center;margin-top:4vh}
+.logo{font-size:clamp(54px,18vw,96px);font-weight:900;font-style:italic;letter-spacing:-2px;line-height:.9;background:linear-gradient(180deg,#fff 20%,var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 18px rgba(245,197,66,.35));text-align:center;margin-top:4vh}
 .tag{letter-spacing:5px;font-size:12px;font-weight:800;color:var(--gold);text-align:center;margin:10px 0 26px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px;text-align:left;width:100%;display:block;cursor:pointer}
 .card.big{padding:20px;position:relative;overflow:hidden}
@@ -137,6 +137,9 @@ button{font:inherit;color:inherit}
 .seg button{flex:1;padding:12px 6px;border-radius:10px;border:1px solid var(--line);background:#101018;font-weight:800;font-size:14px;cursor:pointer}
 .seg button.on{background:var(--gold);color:#1a1200;border-color:var(--gold)}
 .hidden{display:none!important}
+#coach{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 82px);z-index:4;display:flex;gap:8px;justify-content:center;pointer-events:none}
+#coach b{background:rgba(220,30,30,.92);color:#fff;font-weight:900;font-size:15px;letter-spacing:2px;padding:7px 12px;border-radius:10px;box-shadow:0 0 18px rgba(255,40,40,.6);animation:pulse .6s ease-in-out infinite alternate}
+@keyframes pulse{from{transform:scale(1)}to{transform:scale(1.06)}}
 .lesson{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
 .lesson b{font-size:17px}.lesson p{font-size:13px;color:var(--dim);margin:4px 0 10px;line-height:1.45}
 .lesson .row2 .btn{margin:0;padding:12px;font-size:14px}
@@ -172,15 +175,16 @@ button{font:inherit;color:inherit}
 </div>
 <canvas id="pip" width="192" height="256"></canvas>
 <div class="guardchips" id="gchips"><b id="gL">L GUARD</b><b id="gR">R GUARD</b><b id="gS">NOT SQUARE</b><b id="gB">BOUNCE</b></div>
-<div id="msg"></div><div id="sub"></div><div id="cue"></div>
+<div id="coach"></div><div id="msg"></div><div id="sub"></div><div id="cue"></div>
 <div id="combo"><div class="lives" id="cLives"></div><div class="chips" id="cChips"></div><div class="tbar"><i id="cBar"></i></div></div>
 <button id="quit" aria-label="Stop">✕</button>
 <div id="tilt"><div class="ph"></div><b>Turn your phone sideways</b><span>Training runs in landscape. Stand the phone on its side at chest height, about 2 m away.</span></div>
 
 <!-- HOME -->
 <section class="screen on" id="home"><div class="wrap">
-  <div class="logo">SLIP</div>
+  <div class="logo">CHIN<br>DOWN</div>
   <div class="tag">REFLEX · BOXING TRAINER</div>
+  <p class="note center hidden" id="creatorTag" style="margin:-16px 0 16px;color:#f5c542">Creator mode — everything unlocked</p>
   <button class="card big def" data-go="levels" data-sec="def"><span class="prog" id="pDef">1/50</span><h3>Defence</h3><p>Slip, bob and weave real punches. Your camera reads your head movement.</p></button>
   <button class="card big cmb" data-go="levels" data-sec="cmb"><span class="prog" id="pCmb">1/50</span><h3>Combos</h3><p>Hear the combination, throw it for real. Speed, full extension and hands at the chin are checked live.</p></button>
   <button class="card" data-go="tutorial" style="background:linear-gradient(120deg,rgba(245,197,66,.16),var(--card) 60%)"><b style="font-size:18px">Tutorial</b> <span class="note">· optional</span><br><span class="note">Slow, coached lessons: slip, bob &amp; weave, block. Learn the moves before real fight speed.</span></button>
@@ -271,6 +275,7 @@ button{font:inherit;color:inherit}
 <script src="mediapipe/pose.js"></script>
 <script src="js/motion.js"></script>
 <script src="js/data.js"></script>
+<script src="js/art.js"></script>
 <script src="js/app.js"></script>
 <script>if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>

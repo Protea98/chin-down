@@ -137,6 +137,22 @@ button{font:inherit;color:inherit}
 .seg button{flex:1;padding:12px 6px;border-radius:10px;border:1px solid var(--line);background:#101018;font-weight:800;font-size:14px;cursor:pointer}
 .seg button.on{background:var(--gold);color:#1a1200;border-color:var(--gold)}
 .hidden{display:none!important}
+/* landscape play */
+#tilt{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:rgba(8,8,12,.94);text-align:center;padding:30px}
+#tilt .ph{width:64px;height:110px;border:4px solid var(--gold);border-radius:14px;animation:tilt 1.6s ease-in-out infinite}
+#tilt b{font-size:26px;font-weight:900;font-style:italic}
+#tilt span{color:var(--dim);font-size:14px;max-width:280px;line-height:1.5}
+@keyframes tilt{0%,20%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait){body.land #tilt{display:flex}}
+@media (prefers-reduced-motion:reduce){#tilt .ph{animation:none;transform:rotate(-90deg)}}
+@media (orientation:landscape){
+  #calib .wrap{max-width:none;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px;align-items:center}
+  #calib .top{grid-column:1/-1;margin-bottom:4px}
+  #calib .camwrap{aspect-ratio:4/3;height:min(64vh,420px);width:auto;max-width:none;margin:0}
+  #pip{width:128px;height:96px;top:calc(env(safe-area-inset-top) + 70px)}
+  #msg{top:24%}#sub{top:calc(24% + clamp(42px,10vh,70px))}
+  #cue{bottom:12%}
+}
 </style>
 </head>
 <body>
@@ -156,6 +172,7 @@ button{font:inherit;color:inherit}
 <div id="msg"></div><div id="sub"></div><div id="cue"></div>
 <div id="combo"><div class="lives" id="cLives"></div><div class="chips" id="cChips"></div><div class="tbar"><i id="cBar"></i></div></div>
 <button id="quit" aria-label="Stop">✕</button>
+<div id="tilt"><div class="ph"></div><b>Turn your phone sideways</b><span>Training runs in landscape. Stand the phone on its side at chest height, about 2 m away.</span></div>
 
 <!-- HOME -->
 <section class="screen on" id="home"><div class="wrap">
@@ -189,10 +206,12 @@ button{font:inherit;color:inherit}
 <section class="screen" id="calib"><div class="wrap">
   <div class="top"><button class="back" id="calBack">‹</button><h2>Get in position</h2></div>
   <div class="camwrap"><canvas id="calCanvas" width="480" height="640"></canvas></div>
+  <div class="cinfo">
   <div class="cstat" id="calStat">Starting camera…</div>
   <div class="csub" id="calSub"></div>
   <div class="ptest" id="calTest"></div>
   <button class="btn main hidden" id="calGo">Fight</button>
+  </div>
 </div></section>
 
 <!-- REST -->

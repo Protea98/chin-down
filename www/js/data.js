@@ -137,7 +137,7 @@
     { id: 'setup', title: 'Phone setup', html: `
 <h3>Set the phone up once, properly</h3>
 <ol>
-<li>Prop the phone upright at about <b>chest height</b> — on a shelf, chair or the floor against a wall works if you tilt it up.</li>
+<li>Stand the phone <b>on its side (landscape)</b> at about <b>chest height</b> — on a shelf, chair or the floor against a wall works if you tilt it up.</li>
 <li>Step back about <b>2 metres</b> so your head, both elbows, both hands and your waist are inside the frame.</li>
 <li>Light from the front or the side, not a bright window behind you.</li>
 <li>Wear a top that contrasts with the wall behind you.</li>

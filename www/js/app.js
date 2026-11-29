@@ -126,6 +126,15 @@ const TouchInput = {
   head() { const x = this.taps[this.taps.length - 1]; if (!x) return { x: 0, y: 0 }; const k = clamp(1 - (now() - x.t - 300) / 300, 0, 1); const m = { SLIP_L: [-0.4, 0], SLIP_R: [0.4, 0], DUCK: [0, 0.4], ROLL_L: [-0.35, 0.35], ROLL_R: [0.35, 0.35], BLOCK: [0, 0] }[x.move] || [0, 0]; return { x: m[0] * k, y: m[1] * k }; }
 };
 
+/* ---------------- orientation: menus portrait, training landscape ---------------- */
+const needTilt = () => !window.__noTilt && innerHeight > innerWidth;
+function wantLandscape(on) {
+  document.body.classList.toggle('land', on);
+  const O = Plug('ScreenOrientation');
+  if (O) O.lock({ orientation: on ? 'landscape' : 'portrait' }).catch(() => {});
+}
+wantLandscape(false);
+
 /* ---------------- navigation ---------------- */
 let screen = 'home', SEC = 'def', LEVEL = 1, FIGHTER = null;
 function show(id) {
@@ -217,7 +226,7 @@ $('pfTouch').onclick = () => { audio(); startFight(TouchInput, true); };
 /* ---------------- calibration ---------------- */
 let calib = null;
 async function openCalib() {
-  show('calib'); $('calGo').classList.add('hidden'); $('calTest').textContent = '';
+  show('calib'); wantLandscape(true); $('calGo').classList.add('hidden'); $('calTest').textContent = '';
   $('calStat').textContent = 'Starting camera…'; $('calSub').textContent = '';
   tracker.stance = ST.settings.stance; tracker.calib = null; tracker.calibBuf = []; Cam.feed = false;
   calib = { state: 'cam', t: now(), done: false };
@@ -225,7 +234,7 @@ async function openCalib() {
   if (!ok) { $('calStat').textContent = 'Camera not available'; $('calSub').textContent = Cam.err; calib.state = 'err'; return; }
   calib.state = 'load'; $('calStat').textContent = 'Loading motion tracking…'; $('calSub').textContent = 'First time takes a few seconds';
 }
-$('calBack').onclick = () => { calib = null; camStop(); show('prefight'); };
+$('calBack').onclick = () => { calib = null; camStop(); wantLandscape(false); show('prefight'); };
 $('calGo').onclick = () => { if (calib) calib.go = now(); };
 function updateCalib(t) {
   if (!calib) return;
@@ -234,6 +243,7 @@ function updateCalib(t) {
   // framing guide
   ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.setLineDash([10, 10]); ctx.lineWidth = 3; ctx.strokeRect(c.width * 0.12, c.height * 0.06, c.width * 0.76, c.height * 0.88); ctx.setLineDash([]);
   if (calib.state === 'load' && Cam.ready) calib.state = 'pos';
+  if (calib.state === 'pos' && needTilt()) { $('calStat').textContent = 'Turn your phone sideways'; $('calSub').textContent = ''; tracker.calibBuf = []; return; }
   if (calib.state === 'pos') {
     if (!Cam.lm) { $('calStat').textContent = 'Step into view'; $('calSub').textContent = 'Phone at chest height, about 2 m away'; return; }
     if (Cam.lm === calib.lastLm) return; calib.lastLm = Cam.lm;
@@ -272,7 +282,7 @@ function startFight(input, touch) {
         thrown: 0, defended: 0, hits: 0, rts: [], guardFails: 0, feintsBought: 0, perfect: 0,
         attempts: 0, clean: 0, fails: 0, times: [], reasons: {}, attack: null, nextAttack: 0, c: null, roundLog: [] };
   F.lives = F.lv.lives || 0;
-  show('none'); setHud(true); keepAwake(true);
+  show('none'); setHud(true); keepAwake(true); wantLandscape(true);
   if (input.kind === 'cam') Cam.feed = true;
   flash('ROUND 1', F.sec === 'def' && F.lv.cue ? 'MOVE YOUR HEAD INTO THE GREEN' : F.f.name.toUpperCase(), 2000); speak(F.sec === 'def' && F.lv.cue ? 'Round one. Move your head into the green.' : 'Round one.');
   hud();
@@ -312,6 +322,7 @@ function updateFight(t) {
     const g = F.input.guard(); $('gL').className = g.L ? 'ok' : 'bad'; $('gR').className = g.R ? 'ok' : 'bad';
   }
   if (F.phase === 'count') {
+    if (needTilt()) { F.t0 = t; return; }
     if (t - F.t0 > 1800) { F.phase = 'fight'; F.roundEnd = t + F.roundMs; F.nextAttack = t + 1200; sfx.bell(); flash('FIGHT!', '', 700, '#f5c542'); if (F.sec === 'cmb') F.c = { phase: 'reset', until: t + 1200 }; F.input.events(); }
     return;
   }
@@ -571,7 +582,7 @@ function statsHtml() {
 function resolvedCount() { let n = F.defended + F.hits; return n || F.thrown; }
 function endFight(completed, why) {
   const f = F; if (!f) return;
-  F.phase = 'done'; Cam.feed = false; setHud(false); keepAwake(false);
+  F.phase = 'done'; Cam.feed = false; setHud(false); keepAwake(false); wantLandscape(false);
   if (f.input.kind === 'cam') camStop();
   let pct, pass;
   if (f.sec === 'def') { pct = Math.round(f.defended / Math.max(1, resolvedCount()) * 100); pass = completed && f.health > 0 && pct >= f.lv.target; }
@@ -608,8 +619,9 @@ $('resNext').onclick = () => { LEVEL = Math.min(50, LEVEL + 1); openPrefight(); 
 
 /* ---------------- drawing ---------------- */
 const cv = $('stage'), ctx = cv.getContext('2d');
-let W, H, SC;
-function resize() { const d = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(d, 0, 0, d, 0, 0); SC = Math.min(W * 1.05, H * 0.6); }
+let W, H, SC, TY = 0.47, FY = 0.4;
+function fitCalCanvas() { const c = $('calCanvas'); if (!c) return; const land = innerWidth > innerHeight; const w = land ? 640 : 480, h = land ? 480 : 640; if (c.width !== w) { c.width = w; c.height = h; } }
+function resize() { const d = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(d, 0, 0, d, 0, 0); SC = W > H ? Math.min(H * 0.8, W * 0.5) : Math.min(W * 1.05, H * 0.6); TY = W > H ? 0.55 : 0.47; FY = W > H ? 0.5 : 0.4; fitCalCanvas(); }
 addEventListener('resize', resize); resize();
 
 function ringBg(c, w, h, off) {
@@ -680,7 +692,7 @@ function renderFight(t) {
   ringBg(ctx, W, H, off);
   const bob = Math.sin(t / 280) * SC * 0.012 + (f.id === 'dancer' ? Math.sin(t / 170) * SC * 0.01 : 0);
   const cx = W / 2 + off.x + (f.id === 'dancer' ? Math.sin(t / 520) * SC * 0.05 : 0);
-  let cy = H * 0.4 + off.y + bob - (look.h - 1) * SC * 0.25;
+  let cy = H * FY + off.y + bob - (look.h - 1) * SC * 0.25;
   let crouch = f.id === 'peekaboo' ? SC * 0.05 : 0, tell = false;
   const gl = restGloves(cx, cy + crouch, s, f.southpaw);
   const side = f.southpaw ? -1 : 1;
@@ -690,12 +702,12 @@ function renderFight(t) {
   if (F.sec === 'def' && F.attack) {
     const A = F.attack;
     if (t < A.launch0) { const k = clamp((t - A.start) / (A.launch0 - A.start), 0, 1); crouch += Math.sin(k * Math.PI) * SC * 0.03; tell = true; }
-    if (A.feint && t > A.feint.t && t < A.feint.t + 240) { const k = Math.sin((t - A.feint.t) / 240 * Math.PI) * 0.2; const g = gl[A.feint.hand]; const tg = { x: W / 2, y: H * 0.47 }; gl[A.feint.hand] = { x: lerp(g.x, tg.x, k), y: lerp(g.y, tg.y, k), r: lerp(g.r, SC * 0.5, k * k * 2) }; }
+    if (A.feint && t > A.feint.t && t < A.feint.t + 240) { const k = Math.sin((t - A.feint.t) / 240 * Math.PI) * 0.2; const g = gl[A.feint.hand]; const tg = { x: W / 2, y: H * TY }; gl[A.feint.hand] = { x: lerp(g.x, tg.x, k), y: lerp(g.y, tg.y, k), r: lerp(g.r, SC * 0.5, k * k * 2) }; }
     punches.push(...A.punches);
   }
   if (F.sec === 'cmb' && F.c && F.c.phase === 'counter') punches.push(F.c.p);
   // glove size at impact: modest at low levels, fills the screen only at the top levels
-  const gMax = SC * lerp(0.2, 0.5, Math.pow((F.L - 1) / 49, 1.3));
+  const gMax = SC * lerp(0.16, 0.42, Math.pow((F.L - 1) / 49, 1.3));
   // coached levels: half-screen guide showing where to move your HEAD
   if (F.sec === 'def' && F.lv.cue) for (const p of punches) {
     const from = p === (F.attack && F.attack.punches[0]) && F.lv.cueEarly ? F.attack.start : p.launch - 120;
@@ -705,7 +717,8 @@ function renderFight(t) {
     if (t < p.launch) continue;
     const hand = handOf(p.type), aim = p.aim || head;
     // aimed where your head was at launch, drawn relative to where it is now
-    const tgt = { x: W / 2 + (aim.x - head.x) * K, y: H * 0.47 + (aim.y - head.y) * K };
+    const sideOff = (p.type === 'jab' || p.type === 'cross' ? 0.08 : 0.15) * SC * (handOf(p.type) === 'lead' ? side : -side);
+    const tgt = { x: W / 2 + sideOff + (aim.x - head.x) * K, y: H * TY + (aim.y - head.y) * K };
     const dur = p.impact - p.launch; let e = (t - p.launch) / dur;
     const rest = gl[hand]; let g;
     const hside = hand === 'lead' ? side : -side;
@@ -730,7 +743,7 @@ function renderFight(t) {
   if (F.health < 30) { const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75); v.addColorStop(0, 'rgba(255,0,0,0)'); v.addColorStop(1, 'rgba(255,0,0,' + (0.2 + Math.sin(t / 200) * 0.06) + ')'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H); }
   // your head marker: the thing you have to move
   if (F.sec === 'def' || (F.c && F.c.phase === 'counter')) {
-    const hx = W / 2 + head.x * SC * 0.55, hy = H * 0.47 + head.y * SC * 0.55;
+    const hx = W / 2 + head.x * SC * 0.55, hy = H * TY + head.y * SC * 0.55;
     ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 3; ctx.setLineDash([6, 6]);
     ctx.beginPath(); ctx.arc(hx, hy, SC * 0.07, 0, 7); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '800 10px system-ui'; ctx.textAlign = 'center'; ctx.fillText('YOUR HEAD', hx, hy + SC * 0.07 + 14);
@@ -756,7 +769,7 @@ function headGuide(move, a) {
   // big arrow pointing where the head goes
   const arrow = { SLIP_L: [-1, 0], SLIP_R: [1, 0], DUCK: [0, 1], ROLL_L: [-0.7, 0.7], ROLL_R: [0.7, 0.7], BLOCK: [0, 0] }[move];
   if (arrow[0] || arrow[1]) {
-    const cx = W / 2, cy = H * 0.47, L = SC * 0.3;
+    const cx = W / 2, cy = H * TY, L = SC * 0.3;
     ctx.strokeStyle = 'rgba(255,255,255,' + 0.85 * a + ')'; ctx.lineWidth = 8; ctx.lineCap = 'round';
     const ex = cx + arrow[0] * L, ey = cy + arrow[1] * L;
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();

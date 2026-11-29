@@ -1,0 +1,15 @@
+{
+  "name": "Slip Reflex — Boxing Trainer",
+  "short_name": "Slip Reflex",
+  "description": "Camera-tracked boxing training: slip real-speed punches and throw combos checked live.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0a0f",
+  "theme_color": "#0a0a0f",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -108,6 +108,9 @@
       const hy = (dx * c.u.y - dy * c.u.x) / c.sw;            // + = down (perpendicular to shoulder line)
       const up = h => (lm[NOSE].y - lm[IDX[h].w].y) / m.sw > -0.05 && d2(lm[IDX[h].w], lm[NOSE]) / m.sw < 0.7;
       const f = { t, hx, hy, gL: m.gL, gR: m.gR, blk: up('L') && up('R'), vis: Tracker.visibleScore(lm) };
+      // stance: shoulder turn away from square (needs 3D), and body height for bounce
+      if (wl) { const dxw = Math.abs(wl[LS].x - wl[RS].x), dzw = Math.abs((wl[LS].z || 0) - (wl[RS].z || 0)); f.yaw = Math.atan2(dzw, dxw) * 180 / Math.PI; }
+      f.shy = m.shY / c.sw;
       // light smoothing
       if (this.last) { f.hx = this.last.hx * 0.35 + f.hx * 0.65; f.hy = this.last.hy * 0.35 + f.hy * 0.65; }
       this.frames.push(f); this.last = f;
@@ -142,6 +145,19 @@
       const fi = best.f || this.frameAt(tImpact);
       const guard = fi ? (fi.gL < 0.95 && fi.gR < 0.95) : false;
       return { move: best.move, rt, guard, tracked: true, dx: fi ? fi.hx - f0.hx : 0, dy: fi ? fi.hy - f0.hy : 0 };
+    }
+    /* Stance check over the last ~2.5 s: square = shoulders facing the camera; flat = no bounce. */
+    stanceNow(t) {
+      const now = t == null ? (this.last ? this.last.t : 0) : t;
+      const W = this.frames.filter(f => now - f.t <= 2500);
+      if (W.length < 15) return { square: false, flat: false, yaw: null, bounce: null };
+      const ys = W.filter(f => f.yaw != null).map(f => f.yaw).sort((a, b) => a - b);
+      const yaw = ys.length ? ys[Math.floor(ys.length / 2)] : null;
+      // bounce: count up-down cycles of the shoulder line, ignoring ducks
+      const h = W.map(f => f.shy); let lo = Infinity, hi = -Infinity; for (const v of h) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      let cycles = 0, dir = 0, ref = h[0];
+      for (const v of h) { if (dir >= 0 && v < ref - 0.025) { if (dir > 0) cycles++; dir = -1; ref = v; } else if (dir <= 0 && v > ref + 0.025) { dir = 1; ref = v; } else if ((dir > 0 && v > ref) || (dir < 0 && v < ref)) ref = v; }
+      return { square: yaw != null && yaw < 16, flat: cycles < 2, yaw: yaw == null ? null : Math.round(yaw), bounce: cycles, range: +(hi - lo).toFixed(3) };
     }
     headOffset() { const f = this.last; return f ? { x: f.hx, y: f.hy } : { x: 0, y: 0 }; }
     guardNow() { const f = this.last; return f ? { L: f.gL < 0.95, R: f.gR < 0.95 } : { L: false, R: false }; }

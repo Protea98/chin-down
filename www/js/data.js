@@ -50,12 +50,16 @@
     const p = (L - 1) / 49, f = fighter;
     return {
       L, p, rounds: rounds(L),
-      travel: Math.round(lerpExp(1150, 430, p) / f.speed),         // ms from launch to impact (straight punch)
-      windup: Math.round(lerpExp(750, 110, p)),                      // shoulder tell before the first punch
-      perRound: Math.round((16 + 54 * p) * f.volume),                // punches thrown per 3-min round
-      maxCombo: Math.max(f.combo[0], Math.min(f.combo[1], 1 + Math.floor(4.2 * p))),
+      // Fight pace: a straight shot lands in ~0.33 s at level 1 and ~0.18 s at level 50 — faster than
+      // pure reaction, so the top levels are won by reading the shoulders and the rhythm.
+      // Inside a combination: ~3 punches a second at level 1, ~5 a second at level 50.
+      travel: Math.round(lerpExp(330, 180, p) / f.speed),           // ms from launch to impact (straight punch)
+      spacing: Math.round(lerpExp(340, 190, p) / f.speed),          // ms between punches inside a combination
+      windup: Math.round(lerpExp(180, 40, p)),                       // shoulder tell before the first punch
+      perRound: Math.round((150 + 110 * p) * f.volume),              // punches thrown at you per 3-min round — pad-drill pace, about 1 a second (a real fight averages 45–60)
+      maxCombo: Math.max(2, Math.min(f.combo[1] + 1, 2 + Math.floor(3.5 * p))),
       feint: L < 8 ? 0 : Math.min(0.35, (0.05 + 0.18 * p) * f.feint),
-      cue: L <= 10, cueEarly: L <= 5, guardStrict: L > 5,
+      cue: L <= 10, cueEarly: false, guardStrict: L > 5,
       target: Math.round(55 + 35 * p),                               // % of punches you must defend
       power: f.power
     };
@@ -64,18 +68,33 @@
     const p = (L - 1) / 49;
     return {
       L, p, rounds: rounds(L),
-      perPunch: Math.round(lerpExp(950, 290, p)),                    // ms allowed per punch in a combo
-      startAllow: Math.round(lerpExp(2000, 650, p)),                 // ms from GO to the first punch
+      perPunch: Math.round(lerpExp(420, 210, p)),                    // ms allowed per punch: ~2.5 per second at level 1, ~5 per second at 50
+      startAllow: Math.round(lerpExp(900, 380, p)),                 // ms from GO to the first punch
       extAngle: Math.round(140 + 18 * p),                            // elbow angle needed on straights
       strictType: L > 20,
       lives: L <= 10 ? 5 : 3,
       target: Math.round(60 + 30 * p),
-      gap: Math.round(lerpExp(2800, 1300, p)),
+      gap: Math.round(lerpExp(1300, 650, p)),
       counter: L >= 21 ? 0.2 + 0.45 * (L - 21) / 29 : 0,
-      counterTravel: Math.round(lerpExp(900, 450, p) / fighter.speed),
+      counterTravel: Math.round(lerpExp(330, 180, p) / fighter.speed),
       weights: L >= 31,
       tiers: L <= 5 ? 1 : L <= 10 ? 2 : L <= 20 ? 3 : L <= 35 ? 4 : 5
     };
+  }
+
+  /* Optional tutorial: slow, coached, one defence at a time. Doesn't count for progress. */
+  const LESSONS = [
+    { n: 1, title: 'Slip the straight shots', about: 'Jab and cross only. Slip right off the jab, left off the cross.', mix: { jab: 55, cross: 45, lhook: 0, rhook: 0, lupper: 0, rupper: 0 } },
+    { n: 2, title: 'Bob and weave the hooks', about: 'Hooks only. Drop under them and come up on the side they came from.', mix: { jab: 0, cross: 0, lhook: 55, rhook: 45, lupper: 0, rupper: 0 } },
+    { n: 3, title: 'Block the uppercuts', about: 'Uppercuts only. Gloves up to the forehead — never duck into them.', mix: { jab: 0, cross: 0, lhook: 0, rhook: 0, lupper: 50, rupper: 50 } },
+    { n: 4, title: 'Everything mixed', about: 'All six punches, one at a time.', mix: { jab: 30, cross: 25, lhook: 15, rhook: 12, lupper: 9, rupper: 9 } },
+    { n: 5, title: 'Short combinations', about: 'Two-punch combinations at half speed. Move, reset, move again.', mix: { jab: 30, cross: 25, lhook: 15, rhook: 12, lupper: 9, rupper: 9 }, combo: 2 }
+  ];
+  function tutorialLevel(n, fighter) {
+    const ls = LESSONS[n - 1];
+    return { L: 1, p: 0, rounds: 1, tutorial: n, lesson: ls,
+      travel: 800, spacing: 900, windup: 600, perRound: 40, maxCombo: ls.combo || 1, feint: 0,
+      cue: true, cueEarly: true, guardStrict: false, target: 60, power: 0.6 };
   }
 
   // Combinations used in real pad and bag work (1 jab, 2 cross, 3 lead hook, 4 rear hook, 5 lead uppercut, 6 rear uppercut)
@@ -158,6 +177,8 @@
 <li>Rear fist touching the cheek/chin, lead fist a little forward at eye level.</li>
 <li>Elbows in, protecting the ribs.</li>
 <li>When one hand punches, the other <b>stays at the chin</b>. The app checks this on every punch and fails the combo if it drops.</li>
+<li><b>Don't stand square.</b> Lead shoulder turned toward the opponent, chin tucked behind it. The app warns you if your shoulders face it flat.</li>
+<li><b>Keep bouncing.</b> Light, small bounces on the balls of your feet the whole round. The app warns you if you go flat-footed.</li>
 </ul>` },
     { id: 'punches', title: 'The 6 punches', html: `
 <p>Coaches call punches by number. The app does too.</p>
@@ -214,6 +235,6 @@
 </ul>` }
   ];
 
-  root.DATA = { FIGHTERS, fighterById, defaultFighter, defenceLevel, comboLevel, pickCombo, COMBOS, PUNCH_NAMES, PUNCH_SAY,
+  root.DATA = { LESSONS, tutorialLevel, FIGHTERS, fighterById, defaultFighter, defenceLevel, comboLevel, pickCombo, COMBOS, PUNCH_NAMES, PUNCH_SAY,
     DEFEND, DAMAGE, MOVE_LABEL, MOVE_SAY, PUNCH_LABEL, scoreDefence, bestMove, mirrorMove, TIPS, GUIDE };
 })(typeof window !== 'undefined' ? window : globalThis);

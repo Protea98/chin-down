@@ -136,13 +136,14 @@ function wantLandscape(on) {
 wantLandscape(false);
 
 /* ---------------- navigation ---------------- */
-let screen = 'home', SEC = 'def', LEVEL = 1, FIGHTER = null;
+let screen = 'home', SEC = 'def', LEVEL = 1, FIGHTER = null, TUT = 0;
 function show(id) {
   screen = id;
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
   if (id === 'home') renderHome();
   if (id === 'levels') renderLevels();
   if (id === 'guide') renderGuide();
+  if (id === 'tutorial') renderTutorial();
   if (id === 'settings') renderSettings();
 }
 document.addEventListener('click', e => {
@@ -176,8 +177,19 @@ $('lvGrid').addEventListener('click', e => {
 let toastT = 0;
 function toast(t) { const m = $('msg'); m.style.zIndex = 9; flash(t, '', 1400, '#fff'); }
 
+/* ---------------- tutorial ---------------- */
+function renderTutorial() {
+  $('tutList').innerHTML = D.LESSONS.map(l => '<div class="lesson"><b>' + l.n + '. ' + esc(l.title) + '</b><p>' + esc(l.about) + '</p><div class="row2"><button class="btn main" data-tut="' + l.n + '" data-m="cam">Camera</button><button class="btn" data-tut="' + l.n + '" data-m="touch">Touch</button></div></div>').join('');
+}
+$('tutList').addEventListener('click', e => {
+  const b = e.target.closest('[data-tut]'); if (!b) return; audio();
+  TUT = +b.dataset.tut; SEC = 'def'; LEVEL = 1; FIGHTER = D.fighterById('tower');
+  if (b.dataset.m === 'cam') openCalib(); else startFight(TouchInput, true);
+});
+
 /* ---------------- pre-fight ---------------- */
 function openPrefight() {
+  TUT = 0;
   const L = LEVEL, P = ST[SEC];
   const saved = P.fighter[L] && D.fighterById(P.fighter[L]);
   FIGHTER = saved && saved.unlock <= L ? saved : D.defaultFighter(L);
@@ -204,7 +216,7 @@ function renderSpec() {
   let rows = [], warn = '';
   if (SEC === 'def') {
     const lv = D.defenceLevel(L, f);
-    rows = [['Rounds', lv.rounds + ' × ' + fmtClock(rl * 1000) + ', 1:00 rest'], ['Straight punch lands in', lv.travel + ' ms'], ['Punches per round', '≈ ' + Math.round(lv.perRound * rl / 180)],
+    rows = [['Rounds', lv.rounds + ' × ' + fmtClock(rl * 1000) + ', 1:00 rest'], ['Straight punch lands in', lv.travel + ' ms'], ['Combination speed', (1000 / lv.spacing).toFixed(1) + ' punches a second'], ['Punches per round', '≈ ' + Math.round(lv.perRound * rl / 180)],
       ['Longest combination', lv.maxCombo + ' punches'], ['Feints', lv.feint ? 'Yes' : 'No'], ['Guide', lv.cue ? 'Green half of the screen shows where your head goes' : 'None — read him'],
       ['Hands at chin', lv.guardStrict ? 'Hit if your guard is down' : 'Warning only'], ['Pass mark', 'Defend ' + lv.target + '% and stay on your feet']];
     if (f.southpaw) warn = 'Southpaw: his jab comes from your left. Every slip is mirrored.';
@@ -234,7 +246,7 @@ async function openCalib() {
   if (!ok) { $('calStat').textContent = 'Camera not available'; $('calSub').textContent = Cam.err; calib.state = 'err'; return; }
   calib.state = 'load'; $('calStat').textContent = 'Loading motion tracking…'; $('calSub').textContent = 'First time takes a few seconds';
 }
-$('calBack').onclick = () => { calib = null; camStop(); wantLandscape(false); show('prefight'); };
+$('calBack').onclick = () => { calib = null; camStop(); wantLandscape(false); show(TUT ? 'tutorial' : 'prefight'); };
 $('calGo').onclick = () => { if (calib) calib.go = now(); };
 function updateCalib(t) {
   if (!calib) return;
@@ -271,20 +283,20 @@ function updateCalib(t) {
 }
 
 /* ---------------- fight core ---------------- */
-let F = null;
+let F = null, lastTut = 0, lastInput = 'cam';
 const TYPE_MULT = { jab: 0.85, cross: 1, lhook: 1.18, rhook: 1.2, lupper: 1.1, rupper: 1.12 };
 function startFight(input, touch) {
   const L = LEVEL, f = FIGHTER;
-  const roundMs = +ST.settings.roundLen * 1000;
-  F = { sec: SEC, L, f, input, touch, practice: touch || roundMs !== 180000, roundMs,
-        lv: SEC === 'def' ? D.defenceLevel(L, f) : D.comboLevel(L, f),
+  const roundMs = TUT ? 60000 : +ST.settings.roundLen * 1000;
+  F = { sec: SEC, L, f, input, touch, tut: TUT, practice: !!TUT || touch || roundMs !== 180000, roundMs,
+        lv: TUT ? D.tutorialLevel(TUT, f) : SEC === 'def' ? D.defenceLevel(L, f) : D.comboLevel(L, f),
         round: 1, phase: 'count', t0: now(), health: 100, score: 0, quitArm: 0,
         thrown: 0, defended: 0, hits: 0, rts: [], guardFails: 0, feintsBought: 0, perfect: 0,
         attempts: 0, clean: 0, fails: 0, times: [], reasons: {}, attack: null, nextAttack: 0, c: null, roundLog: [] };
   F.lives = F.lv.lives || 0;
   show('none'); setHud(true); keepAwake(true); wantLandscape(true);
   if (input.kind === 'cam') Cam.feed = true;
-  flash('ROUND 1', F.sec === 'def' && F.lv.cue ? 'MOVE YOUR HEAD INTO THE GREEN' : F.f.name.toUpperCase(), 2000); speak(F.sec === 'def' && F.lv.cue ? 'Round one. Move your head into the green.' : 'Round one.');
+  flash(F.tut ? 'LESSON ' + F.tut : 'ROUND 1', F.sec === 'def' && F.lv.cue ? 'MOVE YOUR HEAD INTO THE GREEN' : F.f.name.toUpperCase(), 2000); speak(F.sec === 'def' && F.lv.cue ? 'Round one. Move your head into the green.' : 'Round one.');
   hud();
 }
 function setHud(on) {
@@ -320,6 +332,7 @@ function updateFight(t) {
   if (!F) return;
   if (F.input.kind === 'cam') {
     const g = F.input.guard(); $('gL').className = g.L ? 'ok' : 'bad'; $('gR').className = g.R ? 'ok' : 'bad';
+    if (F.phase === 'fight') stanceCoach(t);
   }
   if (F.phase === 'count') {
     if (needTilt()) { F.t0 = t; return; }
@@ -336,6 +349,20 @@ function updateFight(t) {
     const busy = F.sec === 'def' ? !!F.attack : (F.c && !['reset', 'wait'].includes(F.c.phase));
     if (left <= 0 && !busy) roundOver(t);
   }
+}
+/* Coach: don't stand square, keep bouncing on the toes */
+function stanceCoach(t) {
+  if (t - (F.stT || 0) < 400) return; F.stT = t;
+  const st = tracker.stanceNow();
+  $('gS').className = st.yaw == null ? '' : st.square ? 'bad' : 'ok';
+  $('gB').className = st.flat ? 'bad' : 'ok';
+  F.sqFor = st.square ? (F.sqFor || 0) + 400 : 0;
+  F.flFor = st.flat ? (F.flFor || 0) + 400 : 0;
+  F.stTicks = (F.stTicks || 0) + 1; if (st.square) F.sqTicks = (F.sqTicks || 0) + 1; if (st.flat) F.flTicks = (F.flTicks || 0) + 1;
+  const busy = F.attack || (F.c && F.c.phase === 'go');
+  if (busy || t < (F.coachMute || 0)) return;
+  if (F.sqFor >= 2400) { F.squareWarn = (F.squareWarn || 0) + 1; F.sqFor = 0; F.coachMute = t + 5000; cue('DON\'T STAND SQUARE — TURN YOUR LEAD SHOULDER IN'); speak('Don\'t be square. Turn your shoulder.'); }
+  else if (F.flFor >= 3200) { F.flatWarn = (F.flatWarn || 0) + 1; F.flFor = 0; F.coachMute = t + 5000; cue('BOUNCE — STAY ON YOUR TOES'); speak('Bounce. Stay on your toes.'); }
 }
 function roundOver(t) {
   sfx.bell(); F.said10 = false;
@@ -385,15 +412,15 @@ function updateDefence(t) {
     let launch = A.launch0, prev = null;
     const headNow = F.input.head();
     for (let i = 0; i < k; i++) {
-      const type = pickType(f.mix, prev); prev = type;
+      const type = pickType(lv.lesson ? lv.lesson.mix : f.mix, prev); prev = type;
       const travel = lv.travel * TYPE_MULT[type];
       A.punches.push({ type, launch, impact: launch + travel, res: null, cued: false, swooshed: false, aim: null });
-      launch += travel * rnd(0.55, 0.75);
+      launch += lv.spacing * rnd(0.85, 1.15) * (type === 'jab' ? 0.85 : 1);
     }
     F.attack = A; F.thrown += k;
     const avgK = (f.combo[0] + lv.maxCombo) / 2, perRound = lv.perRound * F.roundMs / 180000;
     const gap = F.roundMs / Math.max(4, perRound / avgK);
-    F.nextAttack = A.punches[k - 1].impact + Math.max(900, gap * rnd(0.55, 1.35) - (A.punches[k - 1].impact - t));
+    F.nextAttack = A.punches[k - 1].impact + Math.max(lv.tutorial ? 1200 : 350, gap * rnd(0.5, 1.4) - (A.punches[k - 1].impact - t));
   }
   const A = F.attack; if (!A) return;
   // feint: punishing a head movement on a fake
@@ -459,7 +486,7 @@ function updateCombos(t) {
     if (t < c.until) return;
     if (t > F.roundEnd - 2500) { c.phase = 'wait'; return; }
     const combo = D.pickCombo(lv.tiers);
-    F.c = { phase: 'call', combo, until: t + 650 + 420 * combo.length, got: [] };
+    F.c = { phase: 'call', combo, until: t + 450 + 260 * combo.length, got: [] };
     renderChips(combo, []);
     $('cBar').style.width = '0%';
     speak(combo.map(n => D.PUNCH_SAY[n]).join(', '));
@@ -607,21 +634,28 @@ function endFight(completed, why) {
     if (f.sec === 'def' && f.guardFails) why2.push('Got caught ' + f.guardFails + '× with the guard down');
     if (f.feintsBought) why2.push('Bought ' + f.feintsBought + ' feint' + (f.feintsBought > 1 ? 's' : ''));
   }
+  if (f.stTicks > 10) {
+    const sq = Math.round((f.sqTicks || 0) / f.stTicks * 100), fl = Math.round((f.flTicks || 0) / f.stTicks * 100);
+    if (sq >= 15) why2.push('Stood square ' + sq + '% of the time — turn the lead shoulder toward him');
+    if (fl >= 15) why2.push('Flat-footed ' + fl + '% of the time — keep bouncing on your toes');
+  }
   const top = Object.entries(f.reasons).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => k + ' (' + v + '×)');
   const list = why2.concat(top.length ? ['Most common faults:'] : [], top);
   $('resWhy').innerHTML = list.length ? '<ul>' + list.map(x => x === 'Most common faults:' ? '</ul><b>' + x + '</b><ul>' : '<li>' + esc(x) + '</li>').join('') + '</ul>' : '<b>Clean fight.</b> ' + esc(D.TIPS[f.L % D.TIPS.length]);
-  $('resNext').classList.toggle('hidden', !(pass && f.L < 50 && P.unlocked > f.L));
+  $('resNext').classList.toggle('hidden', !(pass && f.L < 50 && P.unlocked > f.L) && !(f.tut && f.tut < D.LESSONS.length));
+  if (f.tut) { $('resV').textContent = 'LESSON ' + f.tut + ' DONE'; $('resV').className = 'verdict pass'; $('resStars').textContent = ''; $('resLine').textContent = D.LESSONS[f.tut - 1].title + ' · tutorial'; $('resNext').textContent = 'Next lesson'; } else $('resNext').textContent = 'Next level';
   speak(pass ? 'Level passed.' : (why === 'Knocked out' ? 'Knocked out.' : 'Level failed.'));
-  LEVEL = f.L; F = null; show('result');
+  LEVEL = f.L; lastTut = f.tut || 0; lastInput = f.input.kind; F = null; show('result');
 }
-$('resRetry').onclick = () => openPrefight();
-$('resNext').onclick = () => { LEVEL = Math.min(50, LEVEL + 1); openPrefight(); };
+$('resRetry').onclick = () => { if (lastTut) { TUT = lastTut; startTut(); } else openPrefight(); };
+$('resNext').onclick = () => { if (lastTut) { TUT = lastTut + 1; startTut(); return; } LEVEL = Math.min(50, LEVEL + 1); openPrefight(); };
+function startTut() { SEC = 'def'; LEVEL = 1; FIGHTER = D.fighterById('tower'); if (lastInput === 'cam') openCalib(); else startFight(TouchInput, true); }
 
 /* ---------------- drawing ---------------- */
 const cv = $('stage'), ctx = cv.getContext('2d');
 let W, H, SC, TY = 0.47, FY = 0.4;
 function fitCalCanvas() { const c = $('calCanvas'); if (!c) return; const land = innerWidth > innerHeight; const w = land ? 640 : 480, h = land ? 480 : 640; if (c.width !== w) { c.width = w; c.height = h; } }
-function resize() { const d = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(d, 0, 0, d, 0, 0); SC = W > H ? Math.min(H * 0.8, W * 0.5) : Math.min(W * 1.05, H * 0.6); TY = W > H ? 0.55 : 0.47; FY = W > H ? 0.5 : 0.4; fitCalCanvas(); }
+function resize() { const d = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(d, 0, 0, d, 0, 0); SC = W > H ? Math.min(H * 0.95, W * 0.55) : Math.min(W * 1.05, H * 0.6); TY = W > H ? 0.46 : 0.42; FY = W > H ? 0.37 : 0.31; fitCalCanvas(); }
 addEventListener('resize', resize); resize();
 
 function ringBg(c, w, h, off) {
@@ -678,22 +712,59 @@ function restGloves(cx, cy, s, southpaw) {
 }
 /* position of a punching glove. e: 0..1 approach; side: screen side of the hand (+1 right) */
 function punchGlove(type, rest, tgt, e, s, side, maxR) {
-  const k = Math.pow(e, 1.6);
+  const k = 1 - Math.pow(1 - e, 2.2);
   let x, y;
   if (type === 'jab' || type === 'cross') { x = lerp(rest.x, tgt.x, k); y = lerp(rest.y, tgt.y, k); }
   else if (type === 'lhook' || type === 'rhook') { x = lerp(rest.x, tgt.x, k) + Math.sin(Math.PI * k) * s * 0.42 * side; y = lerp(rest.y, tgt.y, k) - Math.sin(Math.PI * k) * s * 0.05; }
   else { x = lerp(rest.x, tgt.x, k); y = lerp(rest.y + s * 0.25, tgt.y, k) + Math.sin(Math.PI * k) * s * 0.2; }
   return { x, y, r: lerp(rest.r, maxR || s * 0.3, Math.pow(e, 2.1)) };
 }
+/* Footwork: every style moves differently — circling, stepping in to punch, stepping out after. */
+const FOOT = {
+  tower: { range: 0.35, step: [700, 1400], inOut: 0.06, bounce: 0.8, dip: 0 },
+  slugger: { range: 0.25, step: [900, 1700], inOut: 0.05, bounce: 0.7, dip: 0 },
+  dancer: { range: 0.9, step: [350, 800], inOut: 0.1, bounce: 1.5, dip: 0 },
+  swarm: { range: 0.5, step: [400, 900], inOut: 0.14, bounce: 1.3, dip: 0.3 },
+  hookartist: { range: 0.55, step: [500, 1000], inOut: 0.09, bounce: 1.1, dip: 0.2 },
+  peekaboo: { range: 0.6, step: [350, 750], inOut: 0.12, bounce: 1.2, dip: 0.9 },
+  shell: { range: 0.4, step: [600, 1200], inOut: 0.07, bounce: 0.9, dip: 0.2, lean: 1 },
+  surgeon: { range: 0.85, step: [350, 800], inOut: 0.1, bounce: 1.3, dip: 0.3 },
+  d: { range: 0.5, step: [500, 1000], inOut: 0.08, bounce: 1, dip: 0 }
+};
+function footwork(t) {
+  const st = FOOT[F.f.id] || FOOT.d;
+  let m = F.mv;
+  if (!m) m = F.mv = { x: 0, z: 1, tx: 0, tz: 1, next: 0, lt: t, dip: 0, tdip: 0, lean: 0 };
+  const dt = Math.min(50, t - m.lt); m.lt = t;
+  const A = F.sec === 'def' ? F.attack : (F.c && F.c.phase === 'counter' ? { start: F.c.p.launch - 150, punches: [F.c.p] } : null);
+  if (A && t >= A.start - 120) {                       // step in to throw, centred on you
+    m.tx = m.x * 0.4; m.tz = 1 + st.inOut * 1.4; m.tdip = 0;
+    const last = A.punches[A.punches.length - 1];
+    if (t > last.impact + 120) { m.tz = 1 - st.inOut; m.tx = (Math.random() - 0.5) * st.range * 2; m.next = t + 300; }
+  } else if (t >= m.next) {                             // pick the next step
+    const step = st.step[0] + Math.random() * (st.step[1] - st.step[0]);
+    m.next = t + step;
+    m.tx = clamp(m.x + (Math.random() - 0.5) * st.range * 1.4, -st.range, st.range);
+    m.tz = 1 + (Math.random() - 0.5) * st.inOut * 1.6;
+    m.tdip = Math.random() < st.dip ? (Math.random() < 0.5 ? 1 : 0.5) : 0;
+  }
+  const k = 1 - Math.exp(-dt / 90);                   // quick, light steps
+  m.x += (m.tx - m.x) * k; m.z += (m.tz - m.z) * k;
+  m.dip += (m.tdip - m.dip) * (1 - Math.exp(-dt / 120)); if (Math.abs(m.dip - m.tdip) < 0.05) m.tdip = 0;
+  m.lean = st.lean ? Math.sin(t / 600) * 0.6 : 0;
+  return m;
+}
 function renderFight(t) {
-  const f = F.f, look = f.look, s = SC * look.h;
+  const f = F.f, look = f.look;
   const head = F.input.head(); const K = SC * 0.85;
   const off = { x: -head.x * K, y: -head.y * K };
   ringBg(ctx, W, H, off);
-  const bob = Math.sin(t / 280) * SC * 0.012 + (f.id === 'dancer' ? Math.sin(t / 170) * SC * 0.01 : 0);
-  const cx = W / 2 + off.x + (f.id === 'dancer' ? Math.sin(t / 520) * SC * 0.05 : 0);
-  let cy = H * FY + off.y + bob - (look.h - 1) * SC * 0.25;
-  let crouch = f.id === 'peekaboo' ? SC * 0.05 : 0, tell = false;
+  const mv = footwork(t);
+  const s = SC * look.h * mv.z;
+  const bob = Math.sin(t / 230 * (FOOT[f.id] || FOOT.d).bounce) * SC * 0.018;
+  const cx = W / 2 + off.x + mv.x * Math.min(W, SC * 1.6) * 0.32 + mv.lean * SC * 0.06;
+  let cy = H * FY + off.y + bob - (look.h - 1) * SC * 0.2 + (mv.z - 1) * SC * 0.12 + mv.dip * SC * 0.08;
+  let crouch = f.id === 'peekaboo' ? SC * 0.04 : 0, tell = false;
   const gl = restGloves(cx, cy + crouch, s, f.southpaw);
   const side = f.southpaw ? -1 : 1;
   let front = null;
@@ -713,6 +784,7 @@ function renderFight(t) {
     const from = p === (F.attack && F.attack.punches[0]) && F.lv.cueEarly ? F.attack.start : p.launch - 120;
     if (t >= from && t <= p.impact + 150) { headGuide(D.bestMove(p.type, f.southpaw), clamp((t - from) / 120, 0, 1)); break; }
   }
+  const trails = [];
   for (const p of punches) {
     if (t < p.launch) continue;
     const hand = handOf(p.type), aim = p.aim || head;
@@ -726,16 +798,22 @@ function renderFight(t) {
     else {
       const after = t - p.impact;
       if (p.res === 'slip' || p.res === 'block') {   // carries on past you
-        const k = clamp(after / 260, 0, 1); const g1 = punchGlove(p.type, rest, tgt, 1, SC, hside, gMax);
-        g = after < 260 ? { x: g1.x + (g1.x - W / 2) * k * 0.6, y: g1.y, r: g1.r * (1 + k * 0.2) } : null;
-        if (!g) { const k2 = clamp((after - 260) / 260, 0, 1); g = punchGlove(p.type, rest, tgt, 1 - k2, SC, hside, gMax); g.r = lerp(SC * 0.075, rest.r, k2); }
-      } else { const k2 = clamp((after - 200) / 300, 0, 1); g = punchGlove(p.type, rest, tgt, 1 - k2, SC, hside, gMax); }
+        const k = clamp(after / 140, 0, 1); const g1 = punchGlove(p.type, rest, tgt, 1, SC, hside, gMax);
+        g = after < 140 ? { x: g1.x + (g1.x - W / 2) * k * 0.6, y: g1.y, r: g1.r * (1 + k * 0.2) } : null;
+        if (!g) { const k2 = clamp((after - 140) / 160, 0, 1); g = punchGlove(p.type, rest, tgt, 1 - k2, SC, hside, gMax); g.r = lerp(SC * 0.075, rest.r, k2); }
+      } else { const k2 = clamp((after - 110) / 170, 0, 1); g = punchGlove(p.type, rest, tgt, 1 - k2, SC, hside, gMax); }
     }
+    if (e > 0.05 && e < 1) trails.push({ type: p.type, rest, tgt, e, hside });
     if (e < 2.5) { gl[hand] = g; front = hand; }
   }
   // your punches landing on him (combo section)
   let snap = 0;
   if (F.sec === 'cmb' && F.c && F.c.got) { const last = F.c.got[F.c.got.length - 1]; if (last) { const a = t - last.tPeak; if (a < 260 && a > -40) snap = (1 - a / 260); } }
+  // speed blur behind a punch in flight
+  for (const tr of trails) for (let i = 1; i <= 3; i++) {
+    const g = punchGlove(tr.type, tr.rest, tr.tgt, Math.max(0, tr.e - i * 0.09), SC, tr.hside, gMax);
+    ctx.globalAlpha = 0.16 - i * 0.04; ctx.fillStyle = f.look.glove; ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+  }
   drawFighter(ctx, { cx: cx + (Math.random() - 0.5) * shake, cy: cy - snap * SC * 0.03, s, look, southpaw: f.southpaw, crouch, tell, gloves: gl, front });
   if (snap > 0) { ctx.fillStyle = 'rgba(255,220,120,' + snap * 0.5 + ')'; ctx.beginPath(); ctx.arc(cx, cy - SC * 0.02, SC * 0.12 * (1.5 - snap), 0, 7); ctx.fill(); }
   // hit flash + low health vignette

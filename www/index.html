@@ -137,6 +137,9 @@ button{font:inherit;color:inherit}
 .seg button{flex:1;padding:12px 6px;border-radius:10px;border:1px solid var(--line);background:#101018;font-weight:800;font-size:14px;cursor:pointer}
 .seg button.on{background:var(--gold);color:#1a1200;border-color:var(--gold)}
 .hidden{display:none!important}
+.lesson{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.lesson b{font-size:17px}.lesson p{font-size:13px;color:var(--dim);margin:4px 0 10px;line-height:1.45}
+.lesson .row2 .btn{margin:0;padding:12px;font-size:14px}
 /* landscape play */
 #tilt{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:rgba(8,8,12,.94);text-align:center;padding:30px}
 #tilt .ph{width:64px;height:110px;border:4px solid var(--gold);border-radius:14px;animation:tilt 1.6s ease-in-out infinite}
@@ -150,8 +153,8 @@ button{font:inherit;color:inherit}
   #calib .top{grid-column:1/-1;margin-bottom:4px}
   #calib .camwrap{aspect-ratio:4/3;height:min(64vh,420px);width:auto;max-width:none;margin:0}
   #pip{width:128px;height:96px;top:calc(env(safe-area-inset-top) + 70px)}
-  #msg{top:24%}#sub{top:calc(24% + clamp(42px,10vh,70px))}
-  #cue{bottom:12%}
+  #msg{top:56%;font-size:clamp(28px,9vh,46px)}#sub{top:calc(56% + clamp(36px,10vh,56px))}
+  #cue{bottom:6%}
 }
 </style>
 </head>
@@ -168,7 +171,7 @@ button{font:inherit;color:inherit}
   <div class="hp"><i id="hHp"></i></div>
 </div>
 <canvas id="pip" width="192" height="256"></canvas>
-<div class="guardchips" id="gchips"><b id="gL">L GUARD</b><b id="gR">R GUARD</b></div>
+<div class="guardchips" id="gchips"><b id="gL">L GUARD</b><b id="gR">R GUARD</b><b id="gS">NOT SQUARE</b><b id="gB">BOUNCE</b></div>
 <div id="msg"></div><div id="sub"></div><div id="cue"></div>
 <div id="combo"><div class="lives" id="cLives"></div><div class="chips" id="cChips"></div><div class="tbar"><i id="cBar"></i></div></div>
 <button id="quit" aria-label="Stop">✕</button>
@@ -180,6 +183,7 @@ button{font:inherit;color:inherit}
   <div class="tag">REFLEX · BOXING TRAINER</div>
   <button class="card big def" data-go="levels" data-sec="def"><span class="prog" id="pDef">1/50</span><h3>Defence</h3><p>Slip, bob and weave real punches. Your camera reads your head movement.</p></button>
   <button class="card big cmb" data-go="levels" data-sec="cmb"><span class="prog" id="pCmb">1/50</span><h3>Combos</h3><p>Hear the combination, throw it for real. Speed, full extension and hands at the chin are checked live.</p></button>
+  <button class="card" data-go="tutorial" style="background:linear-gradient(120deg,rgba(245,197,66,.16),var(--card) 60%)"><b style="font-size:18px">Tutorial</b> <span class="note">· optional</span><br><span class="note">Slow, coached lessons: slip, bob &amp; weave, block. Learn the moves before real fight speed.</span></button>
   <div class="row2"><button class="card" data-go="guide">Boxing guide<br><span class="note">Technique & workouts</span></button><button class="card" data-go="settings">Settings<br><span class="note">Stance, voice, camera</span></button></div>
   <p class="note center" style="margin-top:14px">3-minute rounds · 1-minute rest · 50 levels per section</p>
 </div></section>
@@ -234,6 +238,13 @@ button{font:inherit;color:inherit}
   <button class="btn main" id="resNext">Next level</button>
   <button class="btn" id="resRetry">Try again</button>
   <button class="btn" data-go="levels">Levels</button>
+</div></section>
+
+<!-- TUTORIAL -->
+<section class="screen" id="tutorial"><div class="wrap">
+  <div class="top"><button class="back" data-go="home">‹</button><h2>Tutorial</h2></div>
+  <p class="about">Slow punches, the move called out, and the green half of the screen showing where your head goes. One-minute lessons. The real levels run at fight speed.</p>
+  <div id="tutList"></div>
 </div></section>
 
 <!-- GUIDE -->

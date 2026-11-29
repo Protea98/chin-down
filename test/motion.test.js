@@ -18,7 +18,7 @@ const POSE = {
   upperL: { LE: [0.11, -0.36, -0.22], LW: [0.05, -0.66, -0.34] },
   dropR: { RE: [-0.2, -0.25, -0.02], RW: [-0.22, -0.05, -0.02] } // rear hand dropped to the waist
 };
-function frame(over, head) {
+function frame(over, head, yawDeg, lift) {
   const P = Object.assign({}, GUARD, over || {});
   const hx = head ? head[0] : 0, hy = head ? head[1] : 0;
   const wl = [], lm = [];
@@ -26,6 +26,8 @@ function frame(over, head) {
   for (const k in J) {
     let [x, y, z] = P[k];
     if (['nose', 'mL', 'mR'].includes(k)) { x += hx; y += hy; }
+    if (yawDeg && (k === 'LS' || k === 'RS')) { const a = yawDeg * Math.PI / 180, sgn = k === 'LS' ? 1 : -1; x = sgn * 0.18 * Math.cos(a); z = -sgn * 0.18 * Math.sin(a); }
+    if (lift) y -= lift;
     wl[J[k]] = { x, y, z, visibility: 0.99 };
     lm[J[k]] = { x: 0.5 + x * 0.5, y: 0.55 + y * 0.5, z, visibility: 0.99 };
   }
@@ -130,5 +132,13 @@ test('high guard (gloves at forehead) = BLOCK', () => {
   const hi = { LW: [0.06, -0.74, -0.2], RW: [-0.06, -0.74, -0.2], LE: [0.14, -0.45, -0.12], RE: [-0.14, -0.45, -0.12] };
   run(tr, [[300, null], [150, null], [400, hi], [100, hi]]);
   assert.strictEqual(tr.defend(300, 650).move, 'BLOCK');
+});
+test('stance: square vs bladed, flat-footed vs bouncing', () => {
+  const tr = calibrated();
+  for (let i = 0; i < 80; i++) { const f = frame(null, null, 5, 0); tr.push(i * 33, f.lm, f.wl); }
+  let st = tr.stanceNow(); assert(st.square && st.flat, JSON.stringify(st));
+  const tr2 = calibrated();
+  for (let i = 0; i < 80; i++) { const f = frame(null, null, 35, Math.sin(i * 33 / 1000 * 2 * Math.PI * 2.2) * 0.025); tr2.push(i * 33, f.lm, f.wl); }
+  st = tr2.stanceNow(); assert(!st.square && !st.flat, JSON.stringify(st));
 });
 console.log(pass + ' tests passed');

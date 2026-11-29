@@ -501,7 +501,7 @@ function renderChips(combo, got) {
   const lv = F.lv;
   $('cChips').innerHTML = combo.map((n, i) => {
     const g = got[i]; let cls = '';
-    if (g) { const exp = M.PUNCH[n]; const ok = g.role === exp.role && (!lv.strictType || g.type === exp.type); cls = ok ? 'hit' : 'bad'; }
+    if (g) { const exp = M.PUNCH[n]; const ok = g.role === exp.role && (!lv.strictType || g.type === exp.type) && !(exp.type === 'straight' && g.angle < lv.extAngle) && g.otherGuard; cls = ok ? 'hit' : 'bad'; }
     return '<b class="' + cls + '">' + n + '<small>' + D.PUNCH_NAMES[n] + '</small></b>';
   }).join('');
 }

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Slip Reflex</string>
+    <string name="title_activity_main">Slip Reflex</string>
+    <string name="package_name">com.omarjee.slipreflex</string>
+    <string name="custom_url_scheme">com.omarjee.slipreflex</string>
+</resources>

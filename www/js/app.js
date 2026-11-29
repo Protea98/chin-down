@@ -56,7 +56,11 @@ function crowdOn(on) {
 }
 function crowdReact(big) { nz({ dur: big ? 1.1 : 0.7, vol: big ? 0.22 : 0.1, type: 'bandpass', f0: 380, f1: 620, q: 2.5, atk: 0.15 }); }
 function bellDing(at) { if (!AC || ST.settings.sound !== 'on') return; [[523, 1], [1176, 0.6], [1730, 0.4], [2456, 0.25], [3200, 0.12]].forEach(([fq, v]) => { const t = AC.currentTime + at, o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = fq; g.gain.setValueAtTime(0.25 * v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + 1.7); }); }
+function chime(notes, vol) { if (!AC || ST.settings.sound !== 'on') return; notes.forEach((f, i) => { const t = AC.currentTime + i * 0.075, o = AC.createOscillator(), o2 = AC.createOscillator(), g = AC.createGain(); o.type = 'triangle'; o2.type = 'sine'; o.frequency.value = f; o2.frequency.value = f * 2; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35); o.connect(g); o2.connect(g); g.connect(AC.destination); o.start(t); o2.start(t); o.stop(t + 0.4); o2.stop(t + 0.4); }); }
+function cheer(big) { nz({ dur: big ? 1.4 : 0.9, vol: big ? 0.28 : 0.15, type: 'bandpass', f0: 700, f1: 1100, q: 1.2, atk: 0.12 }); nz({ dur: big ? 1.2 : 0.7, vol: big ? 0.14 : 0.07, type: 'bandpass', f0: 1800, f1: 2400, q: 2, atk: 0.1, at: 0.05 }); }
 const sfx = {
+  merit: (perfect, fast) => { chime(perfect ? (fast ? [784, 988, 1319] : [784, 1175]) : [659], perfect ? 0.16 : 0.11); cheer(perfect && fast); },
+  combo: (fast) => { chime(fast ? [659, 880, 1109, 1319] : [659, 988], 0.15); cheer(true); },
   swoosh: () => nz({ dur: 0.17, vol: 0.5, type: 'bandpass', f0: 500, f1: 2600, q: 0.9, atk: 0.05 }),
   slip: () => { nz({ dur: 0.22, vol: 0.35, type: 'bandpass', f0: 2400, f1: 700, q: 1.2, atk: 0.02 }); crowdReact(false); },
   hit: () => {
@@ -558,6 +562,8 @@ function resolvePunch(p, t) {
     const pts = Math.round(score * sp * (1 + F.L * 0.04));
     F.score += pts; if (score === 100) F.perfect++;
     if (out === 'block') { F.health -= dmgBase * 0.1; sfx.block(); } else sfx.slip();
+    sfx.merit(score === 100, r.rt != null && r.rt < 300);
+    if (score === 100 && !coached && Math.random() < 0.25) speak(['Nice', 'Good slip', 'Sharp', 'That\'s it'][Math.floor(Math.random() * 4)]);
     buzz(12);
     if (coached) flash(D.MOVE_LABEL[r.move], (r.rt ? Math.round(r.rt) + ' ms · ' : '') + '+' + pts, 650, score === 100 ? '#2bd67b' : '#fff');
     else flash('+' + pts, r.rt ? Math.round(r.rt) + ' ms' : '', 550, score === 100 ? '#2bd67b' : '#fff');
@@ -626,7 +632,7 @@ function updateCombos(t) {
     if (!p.res && t >= p.impact + F.input.lat) {
       const r = F.input.defend(p.launch, p.impact);
       const sc = D.scoreDefence(p.type, r.move, F.f.southpaw);
-      if (sc >= 50) { p.res = 'slip'; F.score += sc; sfx.slip(); flash('+' + sc, 'Moved off the counter', 600, '#2bd67b'); }
+      if (sc >= 50) { p.res = 'slip'; F.score += sc; sfx.slip(); sfx.merit(sc === 100, true); flash('+' + sc, 'Moved off the counter', 600, '#2bd67b'); }
       else { p.res = 'hit'; F.lives--; F.fails++; F.health -= 6; addReason('Caught by the counter — move after you punch'); sfx.hit(); buzz([50, 30, 90]); flash('COUNTERED', 'Move your head after the combo', 900, '#ff3b3b'); }
       hud();
     }
@@ -670,7 +676,7 @@ function judgeCombo(t) {
   } else {
     const limit = n * lv.perPunch, pts = Math.round(100 * n * Math.sqrt(limit / Math.max(total, 1)) * (1 + F.L * 0.04));
     F.clean++; F.score += pts; F.times.push(total / n);
-    c.result = 'pass'; sfx.good(); flash(fmtS(total), '+' + pts, 1100, '#2bd67b'); speak(total < limit * 0.7 ? 'Sharp' : 'Good');
+    c.result = 'pass'; sfx.combo(total < limit * 0.7); flash(fmtS(total), '+' + pts, 1100, '#2bd67b'); speak(total < limit * 0.7 ? 'Sharp' : 'Good');
   }
   c.phase = 'show'; c.until = t + (fail ? 1700 : 1100);
   hud();

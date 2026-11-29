@@ -407,7 +407,7 @@ function updateDefence(t) {
     if (!p.swooshed && t >= p.launch) { p.swooshed = true; sfx.swoosh(); }
     if (lv.cue && !p.cued) {
       const at = i === 0 ? (lv.cueEarly ? A.start : p.launch - 80) : Math.min(p.launch - 80, A.punches[i - 1].impact - 60);
-      if (t >= at) { p.cued = true; const mv = D.bestMove(p.type, f.southpaw); cue((mv === 'BLOCK' ? 'GLOVES UP · ' : 'HEAD → ') + D.MOVE_LABEL[mv]); speak(D.MOVE_SAY[mv]); }
+      if (t >= at) { p.cued = true; const mv = D.bestMove(p.type, f.southpaw); cue((mv === 'BLOCK' ? 'GLOVES UP: ' : 'HEAD: ') + D.MOVE_LABEL[mv]); speak(D.MOVE_SAY[mv]); }
     }
     if (!p.res && t >= p.impact + F.input.lat) resolvePunch(p, t);
   });

@@ -78,8 +78,10 @@ async function poseLoop() {
   const v = $('vid');
   while (Cam.on) {
     if (v.readyState >= 2 && v.videoWidth) {
-      Cam.sendT = now();
+      const t0 = now(); Cam.sendT = t0;
       try { await Cam.pose.send({ image: v }); } catch (e) { console.error(e); await sleep(250); }
+      // always hand the main thread back (keeps the UI alive), cap at ~40 fps
+      await sleep(Math.max(4, 25 - (now() - t0)));
     } else await sleep(30);
   }
 }

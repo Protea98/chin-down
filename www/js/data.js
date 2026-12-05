@@ -202,7 +202,7 @@
 <tr><td>Bob &amp; weave</td><td>A U-shape: down, across under the punch, up on the other side.</td><td>Hooks — weave toward the side the hook comes from.</td></tr>
 <tr><td>High guard</td><td>Both gloves up to the forehead, elbows tight.</td><td>Uppercuts and anything you are too late for.</td></tr>
 </table>
-<p>The fighter aims at where your head <b>is</b> when he throws. Moving early doesn't help — reading the shoulder does.</p>
+<p>In a fight your own camera picture fills the left of the screen. Each punch draws a <b>red danger zone</b> on you, fixed where your head was when he threw: a circle for straight punches, a band for hooks, a column for uppercuts. Get your head out of the red before it lands — your head outline turns green when you're clear. Moving early doesn't help; the zone is set when he throws.</p>
 <p>Levels 1–10 call the right move for you. From level 11 there are no calls: you read the punch and the points tell you how well you chose.</p>` },
     { id: 'workouts', title: 'Workouts', html: `
 <p>A round is 3 minutes with 1 minute rest — the professional standard. Warm up first, every time.</p>

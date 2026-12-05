@@ -140,7 +140,8 @@ function drawCam(ctx, w, h, opts) {
   if (!v.videoWidth) return;
   const vw = v.videoWidth, vh = v.videoHeight, sc = Math.max(w / vw, h / vh), dw = vw * sc, dh = vh * sc, ox = (w - dw) / 2, oy = (h - dh) / 2;
   ctx.save(); ctx.translate(w, 0); ctx.scale(-1, 1); ctx.globalAlpha = o.dim || 0.85; ctx.drawImage(v, ox, oy, dw, dh); ctx.restore(); ctx.globalAlpha = 1;
-  const lm = Cam.lm; if (!lm) return;
+  const map = { ox, oy, dw, dh };
+  const lm = Cam.lm; if (!lm) return map;
   const P = i => ({ x: w - (ox + lm[i].x * dw), y: oy + lm[i].y * dh, v: lm[i].visibility });
   const ok = (...ids) => ids.every(i => lm[i].visibility > 0.4);
   const sw = Math.hypot(P(11).x - P(12).x, P(11).y - P(12).y);
@@ -175,12 +176,50 @@ function drawCam(ctx, w, h, opts) {
     ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(10, sw * 0.22), 0, 7); ctx.fill();
   }
   ctx.restore();
+  return map;
+}
+
+/* ---------------- danger zones, drawn on your own camera picture ---------------- */
+function anchorNow() { const f = tracker.last; return f && f.nx != null ? { nx: f.nx, ny: f.ny, sw: f.sw, hx: f.hx, hy: f.hy } : null; }
+function drawZones(ctx, w, h, map, t) {
+  if (!F) return;
+  const list = F.sec === 'def' ? (F.attack ? F.attack.punches : []) : (F.c && F.c.phase === 'counter' ? [F.c.p] : []);
+  const live = anchorNow();
+  const X = nx => w - (map.ox + nx * map.dw), Y = ny => map.oy + ny * map.dh;
+  let p = null; for (const q of list) { if (t >= q.launch - 140 && t <= q.impact + 160) { p = q; break; } }
+  if (p && live) {
+    const an = p.an || live, ax = X(an.nx), ay = Y(an.ny), sw = an.sw * map.dw;
+    const kind = (p.type === 'jab' || p.type === 'cross') ? 's' : (p.type === 'lhook' || p.type === 'rhook') ? 'h' : 'u';
+    const prog = clamp((t - p.launch) / (p.impact - p.launch), 0, 1), a = 0.25 + 0.4 * prog;
+    const dx = live.hx - an.hx, down = Math.max(0, live.hy - an.hy);
+    const safe = kind === 's' ? Math.hypot(dx, down) > 0.24 : kind === 'h' ? down > 0.2 : (Math.abs(dx) > 0.22 && down < 0.3) || (tracker.last && tracker.last.blk);
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,40,40,' + a + ')'; ctx.strokeStyle = 'rgba(255,60,60,.95)'; ctx.lineWidth = Math.max(3, w / 160);
+    if (kind === 's') { ctx.beginPath(); ctx.arc(ax, ay, sw * 0.27, 0, 7); ctx.fill(); ctx.stroke(); }
+    else if (kind === 'h') { const y0 = ay - sw * 0.55, y1 = ay + sw * 0.2; ctx.fillRect(0, y0, w, y1 - y0); ctx.beginPath(); ctx.moveTo(0, y1); ctx.lineTo(w, y1); ctx.stroke(); }
+    else { const x0 = ax - sw * 0.22; ctx.fillRect(x0, 0, sw * 0.44, h); ctx.strokeRect(x0, -5, sw * 0.44, h + 10); }
+    // coached levels: arrow showing the way out
+    if (F.lv.cue) {
+      const mv = D.bestMove(p.type, F.f.southpaw), dir = { SLIP_L: [-1, 0], SLIP_R: [1, 0], DUCK: [0, 1], ROLL_L: [-0.6, 0.8], ROLL_R: [0.6, 0.8], BLOCK: [0, 0] }[mv];
+      ctx.strokeStyle = '#2bd67b'; ctx.fillStyle = '#2bd67b'; ctx.lineWidth = Math.max(5, w / 90); ctx.lineCap = 'round';
+      if (dir[0] || dir[1]) {
+        const L = sw * 0.75, ex = ax + dir[0] * L, ey = ay + dir[1] * L, ang = Math.atan2(dir[1], dir[0]), hd = sw * 0.2;
+        ctx.beginPath(); ctx.moveTo(ax + dir[0] * sw * 0.3, ay + dir[1] * sw * 0.3); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ex + Math.cos(ang) * hd, ey + Math.sin(ang) * hd); ctx.lineTo(ex + Math.cos(ang + 2.4) * hd, ey + Math.sin(ang + 2.4) * hd); ctx.lineTo(ex + Math.cos(ang - 2.4) * hd, ey + Math.sin(ang - 2.4) * hd); ctx.closePath(); ctx.fill();
+      } else { ctx.font = '900 ' + Math.round(sw * 0.22) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('GLOVES UP', ax, ay - sw * 0.6); }
+    }
+    // your head right now: green the moment you are out of the red
+    ctx.strokeStyle = safe ? '#2bd67b' : '#ffffff'; ctx.lineWidth = Math.max(4, w / 110);
+    ctx.beginPath(); ctx.ellipse(X(live.nx), Y(live.ny), sw * 0.3, sw * 0.38, 0, 0, 7); ctx.stroke();
+    ctx.restore();
+  }
+  if (F.hitT && t - F.hitT < 450) { ctx.fillStyle = 'rgba(220,0,0,' + 0.55 * (1 - (t - F.hitT) / 450) + ')'; ctx.fillRect(0, 0, w, h); }
 }
 
 /* ---------------- input sources ---------------- */
 const CamInput = {
   kind: 'cam', lat: 230,
-  defend: (a, b) => tracker.defend(a, b, 110), events: () => tracker.takeEvents(),
+  defend: (a, b, type, best) => type ? tracker.defendZone(type, a, b, best) : tracker.defend(a, b, 110), events: () => tracker.takeEvents(),
   guard: () => tracker.guardNow(), head: () => tracker.headOffset()
 };
 const TouchInput = {
@@ -347,12 +386,10 @@ function updateCalib(t) {
     hist.push({ t, y: M.shoulderLine(Cam.lm), yaw: M.yawOf(Cam.wl) }); while (hist.length && t - hist[0].t > 2500) hist.shift();
     const yaws = hist.filter(x => x.yaw != null).map(x => x.yaw).sort((a, b) => a - b), yaw = yaws.length ? yaws[yaws.length >> 1] : 30;
     const bounces = hist.length > 12 ? M.bounceCycles(hist.map(x => x.y)) : 0;
-    $('gS2').className = yaw < 16 ? 'bad' : 'ok'; $('gB2').className = bounces >= 2 ? 'ok' : 'bad';
+    $('gS2').className = yaw < 6 ? 'bad' : 'ok'; $('gB2').className = bounces >= 2 ? 'ok' : 'bad';
     const r = tracker.calibrateAdd(Cam.lm, Cam.wl);
     if (!r.ok && r.reason === 'body') { setStep('body', 'Step back', 'Head, both hands, elbows and waist must be in the frame'); return; }
     if (!r.ok && r.reason === 'guard') { setStep('guard', 'Hands up to your chin', 'Get in your stance, guard up'); return; }
-    if (yaw < 16 && !calib.skipSq) { if (!calib.sqT) calib.sqT = t; if (t - calib.sqT > 9000) { calib.skipSq = true; } tracker.calibBuf = []; setStep('square', 'Don\'t stand square', 'Turn side-on — lead shoulder toward the phone'); return; }
-    if (yaw >= 16) calib.sqT = 0;
     if (bounces < 2) { tracker.calibBuf = []; setStep('bounce', 'Start bouncing', 'Light bounces on the balls of your feet — keep it going'); return; }
     if (!r.ok) { setStep('still', 'Stay in your stance', 'Keep bouncing, guard up'); return; }
     setStep('hold', 'Keep bouncing…', 'Guard up, side-on. Locking in your stance');
@@ -387,13 +424,13 @@ function startFight(input, touch) {
   show('none'); setHud(true); keepAwake(true); wantLandscape(true);
   if (input.kind === 'cam') Cam.feed = true;
   if (F.lv.weights && !TUT) setTimeout(() => { if (F && F.phase === 'count') { cue('HAND WEIGHTS IN — 0.5 TO 1 KG'); speak('Hand weights in. Half a kilo to one kilo.'); } }, 1300);
-  flash(F.tut ? 'LESSON ' + F.tut : 'ROUND 1', F.sec === 'def' && F.lv.cue ? 'MOVE YOUR HEAD INTO THE GREEN' : F.f.name.toUpperCase(), 2000); speak(F.sec === 'def' && F.lv.cue ? 'Round one. Move your head into the green.' : 'Round one.');
+  flash(F.tut ? 'LESSON ' + F.tut : 'ROUND 1', F.sec === 'def' && input.kind === 'cam' ? 'WATCH YOURSELF — GET OUT OF THE RED' : F.f.name.toUpperCase(), 2200); speak(F.sec === 'def' && input.kind === 'cam' ? 'Round one. Watch yourself on the left. Get your head out of the red.' : 'Round one.');
   hud();
 }
 function setHud(on) {
   $('hud').classList.toggle('on', on); $('quit').classList.toggle('on', on);
   const cam = on && F && F.input.kind === 'cam';
-  $('pip').classList.toggle('on', cam && ST.settings.pip === 'on');
+  $('pip').classList.toggle('on', cam); document.body.classList.toggle('camfight', cam);
   $('gchips').classList.toggle('on', cam);
   $('combo').classList.toggle('on', on && F && F.sec === 'cmb');
   if (!on) $('coach').innerHTML = '';
@@ -533,7 +570,7 @@ function updateDefence(t) {
     if (r.move !== 'NONE' && r.move !== 'BLOCK') { F.feintsBought++; F.score = Math.max(0, F.score - 40); flash(F.L <= 10 ? 'FEINT!' : '−40', F.L <= 10 ? 'Don\'t move until he really throws' : '', 700, '#ff8a3d'); }
   }
   A.punches.forEach((p, i) => {
-    if (!p.aim && t >= p.launch) p.aim = F.input.head();
+    if (!p.aim && t >= p.launch) { p.aim = F.input.head(); p.an = anchorNow(); }
     if (!p.swooshed && t >= p.launch) { p.swooshed = true; sfx.swoosh(); }
     if (lv.cue && !p.cued) {
       const at = i === 0 ? (lv.cueEarly ? A.start : p.launch - 80) : Math.min(p.launch - 80, A.punches[i - 1].impact - 60);
@@ -545,8 +582,8 @@ function updateDefence(t) {
 }
 function resolvePunch(p, t) {
   const lv = F.lv, f = F.f;
-  const r = F.input.defend(p.launch, p.impact);
-  let score = D.scoreDefence(p.type, r.move, f.southpaw);
+  const r = F.input.defend(p.launch, p.impact, p.type, D.bestMove(p.type, f.southpaw));
+  let score = r.score != null ? r.score : D.scoreDefence(p.type, r.move, f.southpaw);
   const guardDown = !r.guard && r.move !== 'BLOCK';
   const coached = F.L <= 10;
   let out;
@@ -628,10 +665,10 @@ function updateCombos(t) {
   }
   if (c.phase === 'counter') {
     const p = c.p;
-    if (!p.aim && t >= p.launch) { p.aim = F.input.head(); sfx.swoosh(); }
+    if (!p.aim && t >= p.launch) { p.aim = F.input.head(); p.an = anchorNow(); sfx.swoosh(); }
     if (!p.res && t >= p.impact + F.input.lat) {
-      const r = F.input.defend(p.launch, p.impact);
-      const sc = D.scoreDefence(p.type, r.move, F.f.southpaw);
+      const r = F.input.defend(p.launch, p.impact, p.type, D.bestMove(p.type, F.f.southpaw));
+      const sc = r.score != null ? r.score : D.scoreDefence(p.type, r.move, F.f.southpaw);
       if (sc >= 50) { p.res = 'slip'; F.score += sc; sfx.slip(); sfx.merit(sc === 100, true); flash('+' + sc, 'Moved off the counter', 600, '#2bd67b'); }
       else { p.res = 'hit'; F.lives--; F.fails++; F.health -= 6; addReason('Caught by the counter — move after you punch'); sfx.hit(); buzz([50, 30, 90]); flash('COUNTERED', 'Move your head after the combo', 900, '#ff3b3b'); }
       hud();
@@ -826,15 +863,14 @@ function renderFight(t) {
   ctx.save();
   if (F.hitT && t - F.hitT < 300) { const k = (1 - (t - F.hitT) / 300) * SC * 0.05; ctx.translate((Math.random() - 0.5) * k, (Math.random() - 0.5) * k); }
   // your head, smoothed so tracking jitter doesn't shake the picture
-  const raw = F.input.head(); F.hs = F.hs ? { x: lerp(F.hs.x, raw.x, 0.35), y: lerp(F.hs.y, raw.y, 0.35) } : raw;
-  const head = F.hs; const K = SC * 0.85;
-  const dz = v => Math.abs(v) < 0.1 ? 0 : v - Math.sign(v) * 0.1;
-  const off = { x: -dz(head.x) * K * 0.4, y: -dz(head.y) * K * 0.2 };   // only he shifts a little when you move; the arena stays put
+  // the fighter never follows you; your camera panel on the left is where you watch yourself
+  const head = { x: 0, y: 0 }, K = 0, off = { x: 0, y: 0 };
+  const camSide = F.input.kind === 'cam' && W > H, FXc = camSide ? W * 0.72 : W / 2;
   ringBg(ctx, W, H, { x: 0, y: 0 }, t);
   const mv = footwork(t);
   const s = SC * look.h * mv.z;
   const bob = Math.abs(Math.sin(t / 230 * (FOOT[f.id] || FOOT.d).bounce)) * SC * 0.022;
-  const cx = W / 2 + off.x + mv.x * Math.min(W, SC * 1.6) * 0.42;
+  const cx = FXc + mv.x * Math.min(W, SC * 1.6) * (camSide ? 0.24 : 0.42);
   let cy = H * FY + off.y + bob - (look.h - 1) * SC * 0.2 + (mv.z - 1) * SC * 0.12 + mv.dip * SC * 0.08;
   let crouch = f.id === 'peekaboo' ? SC * 0.04 : 0, tell = false;
   const gl = restGloves(cx, cy + crouch, s, f.southpaw);
@@ -845,24 +881,24 @@ function renderFight(t) {
   if (F.sec === 'def' && F.attack) {
     const A = F.attack;
     if (t < A.launch0) { const k = clamp((t - A.start) / (A.launch0 - A.start), 0, 1); crouch += Math.sin(k * Math.PI) * SC * 0.03; tell = true; }
-    if (A.feint && t > A.feint.t && t < A.feint.t + 240) { const k = Math.sin((t - A.feint.t) / 240 * Math.PI) * 0.2; const g = gl[A.feint.hand]; const tg = { x: W / 2, y: H * TY }; gl[A.feint.hand] = { x: lerp(g.x, tg.x, k), y: lerp(g.y, tg.y, k), r: lerp(g.r, SC * 0.5, k * k * 2) }; }
+    if (A.feint && t > A.feint.t && t < A.feint.t + 240) { const k = Math.sin((t - A.feint.t) / 240 * Math.PI) * 0.2; const g = gl[A.feint.hand]; const tg = { x: FXc, y: H * TY }; gl[A.feint.hand] = { x: lerp(g.x, tg.x, k), y: lerp(g.y, tg.y, k), r: lerp(g.r, SC * 0.5, k * k * 2) }; }
     punches.push(...A.punches);
   }
   if (F.sec === 'cmb' && F.c && F.c.phase === 'counter') punches.push(F.c.p);
   // glove size at impact: modest at low levels, fills the screen only at the top levels
   const gMax = SC * lerp(0.16, 0.42, Math.pow((F.L - 1) / 49, 1.3));
   // coached levels: half-screen guide showing where to move your HEAD
-  if (F.sec === 'def' && F.lv.cue) for (const p of punches) {
+  if (F.sec === 'def' && F.lv.cue && F.input.kind !== 'cam') for (const p of punches) {
     const from = p === (F.attack && F.attack.punches[0]) && F.lv.cueEarly ? F.attack.start : p.launch - 120;
     if (t >= from && t <= p.impact + 150) { headGuide(D.bestMove(p.type, f.southpaw), clamp((t - from) / 120, 0, 1)); break; }
   }
   const trails = [];
   for (const p of punches) {
     if (t < p.launch) continue;
-    const hand = handOf(p.type), aim = p.aim || head;
+    const hand = handOf(p.type), aim = head;
     // aimed where your head was at launch, drawn relative to where it is now
     const sideOff = (p.type === 'jab' || p.type === 'cross' ? 0.08 : 0.15) * SC * (handOf(p.type) === 'lead' ? side : -side);
-    const tgt = { x: W / 2 + sideOff + (aim.x - head.x) * K, y: H * TY + (aim.y - head.y) * K };
+    const tgt = { x: FXc + sideOff + (aim.x - head.x) * K, y: H * TY + (aim.y - head.y) * K };
     const dur = p.impact - p.launch; let e = (t - p.launch) / dur;
     const rest = gl[hand]; let g;
     const hside = hand === 'lead' ? side : -side;
@@ -871,7 +907,7 @@ function renderFight(t) {
       const after = t - p.impact;
       if (p.res === 'slip' || p.res === 'block') {   // carries on past you
         const k = clamp(after / 140, 0, 1); const g1 = punchGlove(p.type, rest, tgt, 1, SC, hside, gMax);
-        g = after < 140 ? { x: g1.x + (g1.x - W / 2) * k * 0.6, y: g1.y, r: g1.r * (1 + k * 0.2) } : null;
+        g = after < 140 ? { x: g1.x + (g1.x - FXc) * k * 0.6, y: g1.y, r: g1.r * (1 + k * 0.2) } : null;
         if (!g) { const k2 = clamp((after - 140) / 160, 0, 1); g = punchGlove(p.type, rest, tgt, 1 - k2, SC, hside, gMax); g.r = lerp(SC * 0.075, rest.r, k2); }
       } else { const k2 = clamp((after - 110) / 170, 0, 1); g = punchGlove(p.type, rest, tgt, 1 - k2, SC, hside, gMax); }
     }
@@ -924,13 +960,6 @@ function renderFight(t) {
     if (t - F.hitT < 90) { ctx.fillStyle = 'rgba(255,255,255,' + (0.35 * (1 - (t - F.hitT) / 90)) + ')'; ctx.fillRect(0, 0, W, H); }
   }
   if (F.health < 30) { const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75); v.addColorStop(0, 'rgba(255,0,0,0)'); v.addColorStop(1, 'rgba(255,0,0,' + (0.2 + Math.sin(t / 200) * 0.06) + ')'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H); }
-  // your head marker: the thing you have to move
-  if (F.sec === 'def' || (F.c && F.c.phase === 'counter')) {
-    const hx = W / 2 + head.x * SC * 0.55, hy = H * TY + head.y * SC * 0.55;
-    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 3; ctx.setLineDash([6, 6]);
-    ctx.beginPath(); ctx.arc(hx, hy, SC * 0.07, 0, 7); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '800 10px system-ui'; ctx.textAlign = 'center'; ctx.fillText('YOUR HEAD', hx, hy + SC * 0.07 + 14);
-  }
   if (F.touch) { ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('◀ SLIP', W / 6, H - 30); ctx.fillText('SLIP ▶', W * 5 / 6, H - 30); ctx.fillText('▼ BOB', W / 2, H - 30); ctx.fillText('▲ BLOCK', W / 2, H * 0.2); }
   }
   ctx.restore();
@@ -974,7 +1003,12 @@ function render(t) {
   if (screen === 'calib') { updateCalib(t); return; }
   if (F && (F.phase === 'fight' || F.phase === 'count')) {
     renderFight(t);
-    if (F.input.kind === 'cam' && ST.settings.pip === 'on') { const p = $('pip'); drawCam(p.getContext('2d'), p.width, p.height, { dim: 0.7 }); }
+    if (F.input.kind === 'cam') {
+      const p = $('pip'), d = Math.min(window.devicePixelRatio || 1, 2), pw = Math.round(p.clientWidth * d), ph = Math.round(p.clientHeight * d);
+      if (pw && (p.width !== pw || p.height !== ph)) { p.width = pw; p.height = ph; }
+      const px = p.getContext('2d'); const map = drawCam(px, p.width, p.height, { dim: 0.95 });
+      if (map) drawZones(px, p.width, p.height, map, t);
+    }
   } else if (!F || F.phase !== 'rest') { ringBg(ctx, W, H, { x: 0, y: 0 }); }
   if (!(F && (F.phase === 'fight' || F.phase === 'count'))) { $('gl').classList.remove('on'); $('fx').classList.remove('on'); }
 }
@@ -1022,5 +1056,5 @@ if (!ST.seenIntro) $('intro').classList.remove('hidden');
 $('introGo').onclick = () => { audio(); ST.seenIntro = true; save(); $('intro').classList.add('hidden'); };
 show('home');
 /* test hooks */
-window.__slip = { get F() { return F; }, tracker, TouchInput, startFight: (sec, L, fid, input) => { SEC = sec; LEVEL = L; FIGHTER = D.fighterById(fid); startFight(input || TouchInput, true); }, show, ST, endFight };
+window.__slip = { get F() { return F; }, tracker, TouchInput, Cam, CamInput, startFight: (sec, L, fid, input) => { SEC = sec; LEVEL = L; FIGHTER = D.fighterById(fid); startFight(input || TouchInput, true); }, show, ST, endFight };
 }

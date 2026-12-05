@@ -141,4 +141,14 @@ test('stance: square vs bladed, flat-footed vs bouncing', () => {
   for (let i = 0; i < 80; i++) { const f = frame(null, null, 35, Math.sin(i * 33 / 1000 * 2 * Math.PI * 2.2) * 0.025); tr2.push(i * 33, f.lm, f.wl); }
   st = tr2.stanceNow(); assert(!st.square && !st.flat, JSON.stringify(st));
 });
+test('zones: any weave under a hook is safe; slip clears a straight; duck into an uppercut is hit', () => {
+  const mk = h => { const tr = calibrated(); run(tr, [[300, null, [0, 0]], [250, null, [0, 0]], [300, null, h], [300, null, h], [100, null, [0, 0]]]); return tr; };
+  // shallow weave to either side, and a straight bob, all get under a hook
+  for (const h of [[-0.07, 0.09], [0.07, 0.09], [0, 0.1]]) { const r = mk(h).defendZone('lhook', 300, 650, 'ROLL_R'); assert(r.score >= 90, 'hook ' + JSON.stringify(h) + JSON.stringify(r)); }
+  assert.strictEqual(mk([0, 0]).defendZone('lhook', 300, 650, 'ROLL_R').score, 0);
+  assert(mk([-0.11, 0]).defendZone('jab', 300, 650, 'SLIP_R').score >= 85);
+  assert(mk([0.11, 0]).defendZone('jab', 300, 650, 'SLIP_R').score >= 85);
+  assert.strictEqual(mk([0, 0.13]).defendZone('lupper', 300, 650, 'BLOCK').score, 0);
+  assert(mk([0.1, 0]).defendZone('lupper', 300, 650, 'BLOCK').score >= 85);
+});
 console.log(pass + ' tests passed');

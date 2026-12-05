@@ -156,7 +156,9 @@ button{font:inherit;color:inherit}
   #calib .wrap{max-width:none;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px;align-items:center}
   #calib .top{grid-column:1/-1;margin-bottom:4px}
   #calib .camwrap{aspect-ratio:4/3;height:min(64vh,420px);width:auto;max-width:none;margin:0}
-  #pip{width:128px;height:96px;top:calc(env(safe-area-inset-top) + 70px)}
+  #pip{left:0;right:auto;top:0;width:44vw;height:100vh;border-radius:0;border:0;border-right:2px solid #3a3a44;z-index:2}
+  body.camfight #msg,body.camfight #sub,body.camfight #cue,body.camfight #coach,body.camfight #combo{left:44vw}
+  body.camfight #hud{padding-left:calc(44vw + 14px)}
   #msg{top:56%;font-size:clamp(28px,9vh,46px)}#sub{top:calc(56% + clamp(36px,10vh,56px))}
   #cue{bottom:6%}
 }
@@ -296,7 +298,6 @@ button{font:inherit;color:inherit}
   <div class="set"><label>Sound effects</label><div class="seg" data-set="sound"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
   <div class="set"><label>Tracking model</label><div class="seg" data-set="model"><button data-v="0">Fast</button><button data-v="1">Accurate</button></div><p class="note" style="margin-top:8px">Use Accurate on newer phones. Fast is better on older ones.</p></div>
   <div class="set"><label>Fighter graphics</label><div class="seg" data-set="fig"><button data-v="3d">3D</button><button data-v="2d">2D (older phones)</button></div></div>
-  <div class="set"><label>Camera preview in fights</label><div class="seg" data-set="pip"><button data-v="on">Show</button><button data-v="off">Hide</button></div></div>
   <button class="btn" id="resetProg">Reset progress</button>
   <p class="note center" style="margin-top:8px">All tracking happens on this phone. Nothing is recorded or uploaded.</p>
   <p class="center" style="margin-top:18px;font-size:9px;color:#55555f;line-height:1.4">Credits: base body mesh by Cloud9Devs, CC BY 4.0 (creativecommons.org/licenses/by/4.0), modified. 3D engine: three.js (MIT). Pose tracking: MediaPipe (Apache 2.0).</p>

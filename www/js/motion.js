@@ -112,7 +112,8 @@
       if (wl) { const dxw = Math.abs(wl[LS].x - wl[RS].x), dzw = Math.abs((wl[LS].z || 0) - (wl[RS].z || 0)); f.yaw = Math.atan2(dzw, dxw) * 180 / Math.PI; }
       f.shy = m.shY / c.sw;
       // light smoothing
-      if (this.last) { f.hx = this.last.hx * 0.35 + f.hx * 0.65; f.hy = this.last.hy * 0.35 + f.hy * 0.65; }
+      if (this.last) { f.hx = this.last.hx * 0.15 + f.hx * 0.85; f.hy = this.last.hy * 0.15 + f.hy * 0.85; }
+      f.nx = lm[NOSE].x; f.ny = lm[NOSE].y; f.sw = m.sw;
       this.frames.push(f); this.last = f;
       while (this.frames.length && t - this.frames[0].t > 4000) this.frames.shift();
       this._arms(t, lm, wl, m);
@@ -126,6 +127,41 @@
 
     /* Classify the defensive move made between a punch launch and its impact.
        The punch is aimed where the head was at launch, so pre-moving does not help. */
+    /* Zone-based defence: every punch has a danger zone anchored where your head was when it was thrown.
+       You are safe if your head is out of that zone when it lands — however you got there.
+         straight : a circle on your head        -> get your head out of the circle (any side, or under)
+         hook     : a band at head height        -> get under it (any weave or bob that drops low enough)
+         uppercut : a column up the centre line  -> step your head off the line, or cover up; ducking walks into it */
+    defendZone(type, tLaunch, tImpact, best, grace) {
+      const g = grace == null ? 130 : grace;
+      const f0 = this.frameAt(tLaunch);
+      if (!f0) return { move: 'NONE', rt: null, guard: false, tracked: false, score: 0 };
+      const kind = (type === 'jab' || type === 'cross') ? 'straight' : (type === 'lhook' || type === 'rhook') ? 'hook' : 'upper';
+      let bestS = 0, bestMove = 'NONE', rt = null, fi = null;
+      for (const f of this.frames) {
+        if (f.t < tLaunch) continue;
+        if (f.t > tImpact + g) break;
+        const dx = f.hx - f0.hx, dy = f.hy - f0.hy, down = Math.max(0, dy);
+        if (rt == null && Math.hypot(dx, down) > 0.12) rt = f.t - tLaunch;
+        if (f.t < tImpact - 90) continue;
+        let sc = 0, mv = 'NONE';
+        const side = dx > 0 ? 'R' : 'L';
+        if (kind === 'straight') {
+          if (Math.hypot(dx, down) > 0.24) { mv = down > 0.2 ? (Math.abs(dx) > 0.14 ? 'ROLL_' + side : 'DUCK') : 'SLIP_' + side; sc = 85; }
+        } else if (kind === 'hook') {
+          if (down > 0.2) { mv = Math.abs(dx) > 0.14 ? 'ROLL_' + side : 'DUCK'; sc = 90; }
+          else if (Math.abs(dx) > 0.5) { mv = 'SLIP_' + side; sc = 40; }          // leaned right away: grazed
+        } else {
+          if (Math.abs(dx) > 0.22 && down < 0.3) { mv = 'SLIP_' + side; sc = 85; }
+        }
+        if (sc && mv === best) sc = 100;
+        if (!sc && f.blk && down < 0.15) { mv = 'BLOCK'; sc = kind === 'upper' ? 100 : 55; }
+        if (sc > bestS) { bestS = sc; bestMove = mv; fi = f; }
+      }
+      fi = fi || this.frameAt(tImpact);
+      const guard = fi ? (fi.gL < 0.95 && fi.gR < 0.95) : false;
+      return { move: bestMove, rt, guard, tracked: true, score: bestS };
+    }
     defend(tLaunch, tImpact, grace) {
       const g = grace == null ? 90 : grace;
       const f0 = this.frameAt(tLaunch);
@@ -157,7 +193,7 @@
       const h = W.map(f => f.shy); let lo = Infinity, hi = -Infinity; for (const v of h) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
       let cycles = 0, dir = 0, ref = h[0];
       for (const v of h) { if (dir >= 0 && v < ref - 0.025) { if (dir > 0) cycles++; dir = -1; ref = v; } else if (dir <= 0 && v > ref + 0.025) { dir = 1; ref = v; } else if ((dir > 0 && v > ref) || (dir < 0 && v < ref)) ref = v; }
-      return { square: yaw != null && yaw < 16, flat: cycles < 2, yaw: yaw == null ? null : Math.round(yaw), bounce: cycles, range: +(hi - lo).toFixed(3) };
+      return { square: yaw != null && yaw < 6, flat: cycles < 2, yaw: yaw == null ? null : Math.round(yaw), bounce: cycles, range: +(hi - lo).toFixed(3) };
     }
     headOffset() { const f = this.last; return f ? { x: f.hx, y: f.hy } : { x: 0, y: 0 }; }
     guardNow() { const f = this.last; return f ? { L: f.gL < 0.95, R: f.gR < 0.95 } : { L: false, R: false }; }
